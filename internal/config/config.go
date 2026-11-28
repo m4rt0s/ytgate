@@ -26,7 +26,7 @@ type Config struct {
 	RelayCountries []string
 }
 
-var defaultDomains = []string{"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com"}
+var defaultDomains = []string{"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com", "youtube.googleapis.com", "youtube-nocookie.com"}
 
 func Load(getenv func(string) string) Config {
 	get := func(key, def string) string {

@@ -6,7 +6,8 @@
 #   3. docker compose -f compose.example.yaml up -d
 #   4. in your DNS (AdGuard Home, Pi-hole...), rewrite to the YTGate IP:
 #        youtube.com, googlevideo.com, ytimg.com, ggpht.com,
-#        youtubei.googleapis.com  (and their subdomains)
+#        youtubei.googleapis.com, youtube.googleapis.com,
+#        youtube-nocookie.com  (and their subdomains)
 #   5. open http://<YTGate IP>/ to log in to the VPN and watch it work
 services:
   ytgate:

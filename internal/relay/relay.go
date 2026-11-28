@@ -33,8 +33,9 @@ const (
 // The relays are the front ends of a Smart DNS service whose resolver
 // rewrites exactly these names; anything else they close without answering.
 var (
-	relayExact    = []string{"www.youtube.com", "m.youtube.com", "youtubei.googleapis.com"}
-	relaySuffixes = []string{"googlevideo.com", "youtube-nocookie.com"}
+	relayExact = []string{"youtube.com", "www.youtube.com", "m.youtube.com",
+		"youtubei.googleapis.com", "youtube.googleapis.com", "www.youtube-nocookie.com"}
+	relaySuffixes = []string{"googlevideo.com"}
 )
 
 

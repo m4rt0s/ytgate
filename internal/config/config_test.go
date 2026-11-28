@@ -19,7 +19,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.AppVersion != "linux-vpn-gtk@4.19.1" {
 		t.Fatalf("app version: %q", c.AppVersion)
 	}
-	want := []string{"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com"}
+	want := []string{"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com", "youtube.googleapis.com", "youtube-nocookie.com"}
 	if !reflect.DeepEqual(c.AllowedDomains, want) {
 		t.Fatalf("domains: %v", c.AllowedDomains)
 	}

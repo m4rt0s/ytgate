@@ -18,8 +18,9 @@ func TestSupports(t *testing.T) {
 	for host, want := range map[string]bool{
 		"www.youtube.com": true, "m.youtube.com": true, "WWW.YouTube.com.": true,
 		"youtubei.googleapis.com": true, "rr1---sn-abc.googlevideo.com": true,
-		"www.youtube-nocookie.com": true, "youtube-nocookie.com": true,
-		"music.youtube.com": false, "accounts.youtube.com": false, "youtube.com": false,
+		"www.youtube-nocookie.com": true, "youtube-nocookie.com": false,
+		"youtube.com": true, "youtube.googleapis.com": true,
+		"music.youtube.com": false, "accounts.youtube.com": false, "tv.youtube.com": false,
 		"i.ytimg.com": false, "yt3.ggpht.com": false, "evilgooglevideo.com": false,
 	} {
 		if got := Supports(host, "443"); got != want {

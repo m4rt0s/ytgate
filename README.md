@@ -43,10 +43,12 @@ them out through the best path available, in this order:
 
 ## Names it proxies
 
-`youtube.com`, `googlevideo.com`, `ytimg.com`, `ggpht.com` and
-`youtubei.googleapis.com`, with their subdomains. Point these names at YTGate in
-AdGuard Home, Pi-hole or any LAN DNS. Relays carry `www`/`m.youtube.com`,
-`youtubei.googleapis.com`, `*.googlevideo.com` and `youtube-nocookie.com`.
+`youtube.com`, `googlevideo.com`, `ytimg.com`, `ggpht.com`,
+`youtubei.googleapis.com`, `youtube.googleapis.com` and `youtube-nocookie.com`,
+with their subdomains. Point these names at YTGate in
+AdGuard Home, Pi-hole or any LAN DNS. Relays carry `youtube.com`, `www`/`m.youtube.com`,
+`youtubei`/`youtube.googleapis.com`, `www.youtube-nocookie.com` and
+`*.googlevideo.com`.
 Thumbnails go direct, and anything else uses the VPN.
 
 ## Run it with Docker Compose
@@ -92,7 +94,7 @@ All settings are optional environment variables. See
 | `RELAY_COUNTRIES` | `US,AL` | YouTube regions accepted for a relay; YouTube says US for Albania |
 | `DIRECT_DNS` | `1.1.1.1:53` | Resolver for the direct path; never the DNS that rewrites YouTube |
 | `TUNNEL_DNS` | `1.1.1.1:53` | Resolver inside the VPN tunnel |
-| `ALLOWED_DOMAINS` | the five above | Names proxied |
+| `ALLOWED_DOMAINS` | the seven above | Names proxied |
 | `WG_PRIVATE_KEY` | — | Manual WireGuard key for Proton if its login is blocked |
 | `DATA_DIR` | `/data` | Sessions, keys and settings |
 
