@@ -6,10 +6,21 @@ YTGate is starting.
    (requested: {{ .Values.service.loadBalancerIP }})
    {{- end }}
 
-2. In your LAN DNS (AdGuard Home, Pi-hole...), rewrite these names and their
-   subdomains to that address:
-     youtube.com, googlevideo.com, ytimg.com, ggpht.com, youtubei.googleapis.com,
-     youtube.googleapis.com, youtube-nocookie.com
+2. In your LAN DNS (AdGuard Home, Pi-hole...), add these eight rewrites, all
+   answering with that address:
+
+   Rewrite                   What it serves                       Leaves via
+   ------------------------  -----------------------------------  ----------------
+   youtube.com               bare domain, redirects to www        relay
+   *.youtube.com             www, m (mobile), music, tv, accounts relay www/m, VPN
+   youtubei.googleapis.com   InnerTube API: apps and web player   relay
+   youtube.googleapis.com    older API: embeds, some TV apps      relay
+   *.googlevideo.com         video and audio streams              relay
+   *.youtube-nocookie.com    videos embedded in other websites    relay www, VPN
+   *.ytimg.com               thumbnails, player scripts/styles    direct
+   *.ggpht.com               channel avatars and banners          direct
+
+   *.youtube.com does not match the bare domain, hence two entries.
 
 3. Open http://<that address>/ to log in to the VPN and watch the relays.
 {{- if not (or .Values.secretEnv.RELAY_DOH .Values.existingSecret) }}
