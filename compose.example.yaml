@@ -4,10 +4,24 @@
 #   1. cp .env.example .env   and fill it in
 #   2. adjust the macvlan network below (parent interface, subnet, IP)
 #   3. docker compose -f compose.example.yaml up -d
-#   4. in your DNS (AdGuard Home, Pi-hole...), rewrite to the YTGate IP:
-#        youtube.com, googlevideo.com, ytimg.com, ggpht.com,
-#        youtubei.googleapis.com, youtube.googleapis.com,
-#        youtube-nocookie.com  (and their subdomains)
+#   4. in your DNS (AdGuard Home, Pi-hole...), add these eight rewrites, all
+#      answering with the YTGate IP (192.168.1.5 below):
+#
+#      Rewrite                   What it serves                       Leaves via
+#      ------------------------  -----------------------------------  ----------------
+#      youtube.com               bare domain, redirects to www        relay
+#      *.youtube.com             www, m (mobile), music, tv, accounts relay www/m, VPN
+#      youtubei.googleapis.com   InnerTube API: apps and web player   relay
+#      youtube.googleapis.com    older API: embeds, some TV apps      relay
+#      *.googlevideo.com         video and audio streams              relay
+#      *.youtube-nocookie.com    videos embedded in other websites    relay www, VPN
+#      *.ytimg.com               thumbnails, player scripts/styles    direct
+#      *.ggpht.com               channel avatars and banners          direct
+#
+#      *.youtube.com does not match the bare domain, hence two entries.
+#      "Direct" names do not depend on the country. With no usable relay,
+#      everything uses the VPN (and the direct line if that is down too).
+#
 #   5. open http://<YTGate IP>/ to log in to the VPN and watch it work
 services:
   ytgate:
