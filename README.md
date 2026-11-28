@@ -41,15 +41,34 @@ them out through the best path available, in this order:
   the last one with 14 days of history. Port 80 also serves a JSON API and
   Prometheus metrics at `/metrics` (prefix `ytgate_`). The UI is in Spanish.
 
-## Names it proxies
+## DNS rewrites
 
-`youtube.com`, `googlevideo.com`, `ytimg.com`, `ggpht.com`,
-`youtubei.googleapis.com`, `youtube.googleapis.com` and `youtube-nocookie.com`,
-with their subdomains. Point these names at YTGate in
-AdGuard Home, Pi-hole or any LAN DNS. Relays carry `youtube.com`, `www`/`m.youtube.com`,
-`youtubei`/`youtube.googleapis.com`, `www.youtube-nocookie.com` and
-`*.googlevideo.com`.
-Thumbnails go direct, and anything else uses the VPN.
+Create these eight rewrites in your LAN DNS (AdGuard Home → Filters → DNS
+rewrites, Pi-hole → Local DNS, …), all answering with the YTGate address:
+
+| Rewrite | What it serves | How YTGate sends it |
+|---|---|---|
+| `youtube.com` | Bare domain; redirects to `www` | Relay |
+| `*.youtube.com` | `www` (website), `m` (mobile website), `music`, `tv`, `accounts`… | Relay for `www` and `m`, VPN for the rest |
+| `youtubei.googleapis.com` | InnerTube API: feeds, search and playback in the apps and the web player | Relay |
+| `youtube.googleapis.com` | Older API used by embedded players and some TV apps | Relay |
+| `*.googlevideo.com` | Video and audio streams (`rrN---sn-….googlevideo.com`) | Relay |
+| `*.youtube-nocookie.com` | Videos embedded in other websites (`www.youtube-nocookie.com`) | Relay for `www`, VPN for the rest |
+| `*.ytimg.com` | Thumbnails (`i.ytimg.com`) and player scripts and styles (`s.ytimg.com`) | Direct |
+| `*.ggpht.com` | Channel avatars and banners (`yt3.ggpht.com`) | Direct |
+
+- **Two entries for `youtube.com`.** `*.youtube.com` does not match the bare
+  domain, so `youtube.com` needs its own entry.
+- **What "Relay" and "Direct" mean.** Relay names are the ones the Smart DNS
+  service forwards. Direct names do not depend on the country, so they skip
+  the slower VPN while a relay is active. When no relay is usable, every name
+  uses the VPN, and the direct line if the VPN is down too.
+- **Not worth rewriting.** The service does not forward `youtu.be` (a
+  redirect to `www.youtube.com`), `youtubekids.com` or the bare
+  `youtube-nocookie.com`.
+- **Devices that bypass the LAN DNS.** Devices with their own encrypted DNS
+  (Chrome "Secure DNS", Android "Private DNS") skip the rewrites and keep
+  seeing YouTube from home.
 
 ## Run it with Docker Compose
 
