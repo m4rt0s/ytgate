@@ -66,8 +66,7 @@ YTGate needs its own LAN address (macvlan in the example) because it listens on
 ```bash
 helm install ytgate deploy/helm/ytgate -n ytgate --create-namespace \
   --set service.loadBalancerIP=192.168.1.5 \
-  --set secretEnv.RELAY_DOH=https://dns.nextdns.io/your-profile-id \
-  --set imagePullSecrets[0].name=ghcr
+  --set secretEnv.RELAY_DOH=https://dns.nextdns.io/your-profile-id
 ```
 
 - **Network.** The chart creates a `LoadBalancer` Service (MetalLB on bare
