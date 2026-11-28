@@ -1,0 +1,10 @@
+apiVersion: v2
+name: ytgate
+description: YouTube for the whole LAN through another country (SNI relays with a WireGuard VPN in reserve)
+type: application
+version: 0.1.0
+appVersion: "latest"
+home: https://github.com/m4rt0s/ytgate
+sources:
+  - https://github.com/m4rt0s/ytgate
+keywords: [youtube, vpn, wireguard, sni, proxy]

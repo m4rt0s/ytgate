@@ -1,0 +1,39 @@
+# Example deployment. YTGate needs its own LAN IP (macvlan) because it
+# listens on 80/443 for the YouTube names your DNS rewrites to it.
+#
+#   1. cp .env.example .env   and fill it in
+#   2. adjust the macvlan network below (parent interface, subnet, IP)
+#   3. docker compose -f compose.example.yaml up -d
+#   4. in your DNS (AdGuard Home, Pi-hole...), rewrite to the YTGate IP:
+#        youtube.com, googlevideo.com, ytimg.com, ggpht.com,
+#        youtubei.googleapis.com  (and their subdomains)
+#   5. open http://<YTGate IP>/ to log in to the VPN and watch it work
+services:
+  ytgate:
+    container_name: ytgate
+    image: ghcr.io/m4rt0s/ytgate:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - TZ=Europe/Madrid
+    # Ports below 1024 as the unprivileged user of the image.
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=0
+    volumes:
+      # Sessions, keys and settings; owned by 65534:65534, mode 700.
+      - ./data:/data
+    networks:
+      lan:
+        ipv4_address: 192.168.1.5
+
+networks:
+  lan:
+    driver: macvlan
+    driver_opts:
+      parent: eth0
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24
+          gateway: 192.168.1.1

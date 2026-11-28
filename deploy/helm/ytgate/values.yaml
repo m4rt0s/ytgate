@@ -1,0 +1,72 @@
+image:
+  repository: ghcr.io/m4rt0s/ytgate
+  tag: ""            # defaults to the chart appVersion
+  pullPolicy: Always # "latest" moves on every push to main
+imagePullSecrets: [] # the GHCR package is private: [{name: ghcr}]
+
+# YTGate keeps sessions and settings on disk and owns one LAN address:
+# exactly one replica, replaced (not rolled) on updates.
+
+# Environment (see .env.example in the repository). Values that are not
+# secret go here; the RELAY_DOH profile URL goes in `secretEnv`.
+env:
+  TZ: Europe/Madrid
+  RELAY_COUNTRIES: US,AL
+  DIRECT_DNS: 1.1.1.1:53
+  TUNNEL_DNS: 1.1.1.1:53
+
+# Rendered into a Secret and loaded with envFrom.
+secretEnv: {}
+#  RELAY_DOH: https://dns.nextdns.io/your-profile-id
+# Or use a Secret you manage (keys become environment variables).
+existingSecret: ""
+
+persistence:
+  enabled: true
+  size: 64Mi
+  storageClass: ""   # cluster default
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+
+# The address your DNS rewrites the YouTube names to. On bare metal this is
+# typically a MetalLB LoadBalancer IP on the LAN.
+service:
+  type: LoadBalancer
+  loadBalancerIP: ""        # e.g. 192.168.1.5 (MetalLB: also see annotations)
+  annotations: {}
+  #  metallb.universe.tf/loadBalancerIPs: 192.168.1.5
+  externalTrafficPolicy: Local # keep client IPs for the per-device stats
+  ports:
+    http: 80
+    https: 443
+
+# Alternative to a LoadBalancer: bind 80/443 on the node itself.
+hostNetwork: false
+
+# Optional Ingress for the web UI only (the proxy must stay on the Service).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: ytgate.example.com
+  tls: []
+
+# Prometheus Operator scrape of /metrics.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 48Mi
+  limits:
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}

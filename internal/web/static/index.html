@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1317">
+<title>YTGate</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%230b7a5f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-stream" viewBox="0 0 16 16"><rect x="1.8" y="3" width="12.4" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.6 5.9v4.2L10.2 8z" fill="currentColor"/></symbol>
+  <symbol id="i-secure" viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.1 5.6-5 6.6-2.9-1-5-3.4-5-6.6v-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-p2p" viewBox="0 0 16 16"><path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-go" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9 1.8 3.5 9h4L7 14.2 12.5 7h-4z" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="hero" id="hero" data-tone="loading">
+  <div class="wrap hero-grid">
+    <p class="state"><span class="dot" aria-hidden="true"></span><span id="state-label">Cargando…</span><span id="state-since" class="since"></span></p>
+    <h1 class="headline"><span id="hl-flag" class="hl-flag" aria-hidden="true"></span><span id="hl-text">Comprobando por dónde sale YouTube…</span></h1>
+    <p id="home-note" class="home-note" hidden></p>
+    <dl class="facts" id="facts">
+      <div id="f-server-row"><dt id="f-server-dt">Servidor</dt><dd id="f-server">—</dd></div>
+      <div id="f-ip-row"><dt id="f-ip-dt">IP de salida</dt><dd id="f-ip" class="num">—</dd></div>
+      <div id="f-geo-row"><dt id="f-geo-dt">País según Cloudflare</dt><dd id="f-geo">—</dd></div>
+      <div id="f-hs-row"><dt id="f-hs-dt">Último handshake</dt><dd id="f-hs">—</dd></div>
+    </dl>
+    <div class="hero-actions">
+      <button type="button" id="primary" class="btn" hidden></button>
+      <button type="button" id="secondary" class="btn btn-line" hidden></button>
+    </div>
+  </div>
+  <p id="announce" class="sr-only" aria-live="polite"></p>
+</header>
+
+<p id="offline" class="offline" role="status" hidden>Sin conexión con YTGate. Reintentando…</p>
+<p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+<nav class="tabs" aria-label="Secciones">
+  <div class="wrap tabs-inner" role="tablist" id="tablist">
+    <button type="button" role="tab" class="tab" id="tab-now" data-tab="ahora" aria-controls="panel-now" aria-selected="true">Ahora</button>
+    <button type="button" role="tab" class="tab" id="tab-relays" data-tab="relays" aria-controls="panel-relays" aria-selected="false" tabindex="-1">Relays<span id="tb-relays" class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" class="tab" id="tab-vpn" data-tab="vpn" aria-controls="panel-vpn" aria-selected="false" tabindex="-1">VPN<span id="tb-vpn" class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" class="tab" id="tab-stats" data-tab="estadisticas" aria-controls="panel-stats" aria-selected="false" tabindex="-1">Estadísticas</button>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div role="tabpanel" id="panel-now" class="panel panel-split" aria-labelledby="tab-now">
+    <section class="traffic" aria-labelledby="h-traffic">
+      <h2 id="h-traffic">Tráfico de YouTube <span class="h-aside">en directo</span></h2>
+      <div class="rates">
+        <p class="rate is-relay"><span class="sw" aria-hidden="true"></span><span class="rate-label">Por relay</span><strong id="r-relay" class="num">—</strong></p>
+        <p class="rate is-vpn"><span class="sw" aria-hidden="true"></span><span class="rate-label">Por VPN</span><strong id="r-tunnel" class="num">—</strong></p>
+        <p class="rate is-home"><span class="sw" aria-hidden="true"></span><span class="rate-label">Directo por España</span><strong id="r-direct" class="num">—</strong></p>
+      </div>
+      <figure class="spark">
+        <svg id="spark" viewBox="0 0 300 48" preserveAspectRatio="none" role="img" aria-label="Bajada de los últimos 5 minutos">
+          <line x1="0" y1="47.5" x2="300" y2="47.5" class="baseline"/>
+          <path id="area-direct" class="area is-home"/>
+          <path id="area-tunnel" class="area is-vpn"/>
+          <path id="area-relay" class="area is-relay"/>
+        </svg>
+        <p id="spark-empty" class="spark-empty">Ahora mismo no hay tráfico de YouTube</p>
+        <figcaption><span id="spark-span">Bajada, último minuto</span><span id="spark-max" class="num"></span></figcaption>
+      </figure>
+      <p class="minor"><span>Subida <span id="r-up" class="num">—</span></span><span><span id="r-conns" class="num">0</span> conexiones abiertas</span></p>
+
+    </section>
+    <section class="clients" aria-labelledby="h-clients">
+      <h2 id="h-clients">Dispositivos <span class="h-aside">últimos 10 minutos</span></h2>
+      <table id="clients-table">
+        <thead><tr><th scope="col">IP</th><th scope="col" class="r"><abbr title="Conexiones abiertas">Conex.</abbr></th><th scope="col" class="r">Bajada</th><th scope="col" class="r">Subida</th></tr></thead>
+        <tbody id="clients"></tbody>
+      </table>
+      <p id="clients-empty" class="empty">Ningún dispositivo ha usado YouTube en los últimos 10 minutos.</p>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-relays" class="panel panel-split" aria-labelledby="tab-relays" hidden>
+    <section class="relays-list" aria-labelledby="h-relays">
+    <h2 id="h-relays">Relays <span id="relays-aside" class="h-aside"></span></h2>
+    <p id="relays-note" class="note"></p>
+    <ul id="relay-list" class="relay-list" aria-labelledby="h-relays"></ul>
+    <p id="relays-empty" class="empty" hidden>No hay relays. Añade alguno a mano o configura <code>RELAY_DOH</code>.</p>
+  </section>
+    <section class="relays-ctrl" aria-labelledby="h-relays-ctrl">
+      <h2 id="h-relays-ctrl">Ajustes</h2>
+    <div class="auto">
+      <label class="auto-row" for="relays-enabled">
+        <span>Sacar YouTube por los relays; la VPN queda de respaldo</span>
+        <input type="checkbox" id="relays-enabled" class="switch" role="switch">
+      </label>
+      <label class="auto-row" for="keep-vpn">
+        <span>Mantener la VPN conectada aunque los relays funcionen</span>
+        <input type="checkbox" id="keep-vpn" class="switch" role="switch" aria-describedby="keep-vpn-hint">
+      </label>
+      <p id="keep-vpn-hint" class="auto-last">Si está apagado, la VPN espera en reserva y se conecta sola si fallan todos los relays (unos segundos por España mientras conecta).</p>
+    </div>
+    <details id="relays-manual" class="manual">
+      <summary>Relays añadidos a mano</summary>
+      <form id="relays-form" class="form">
+        <p class="hint">Una IP por línea. Se suman a los que se descubren por DoH.</p>
+        <div class="field">
+          <label for="relays-input">Direcciones IP</label>
+          <textarea id="relays-input" rows="3" spellcheck="false" autocapitalize="none" autocomplete="off"></textarea>
+        </div>
+        <button type="submit" class="btn btn-line">Guardar relays</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+    </details>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-vpn" class="panel panel-split panel-vpn" aria-labelledby="tab-vpn" hidden>
+  <section id="account" class="account" data-mode="loading" aria-labelledby="h-account">
+    <div id="signin" class="signin" hidden>
+      <div class="signin-text">
+        <h2 id="h-account">Inicia sesión en Proton</h2>
+        <p>Hace falta para ver los servidores en directo con su carga y para generar las claves de conexión.</p>
+      </div>
+      <p id="account-error" class="alert" role="alert" hidden></p>
+
+      <form id="login" class="form form-inline" hidden>
+        <div class="field">
+          <label for="login-user">Usuario o correo</label>
+          <input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
+        </div>
+        <div class="field">
+          <label for="login-pass">Contraseña</label>
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required>
+        </div>
+        <button type="submit" class="btn btn-go">Iniciar sesión</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+
+      <form id="twofa" class="form form-inline" hidden>
+        <div class="field">
+          <label for="twofa-code">Código de verificación en dos pasos</label>
+          <input id="twofa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,8}" enterkeyhint="done" required>
+        </div>
+        <button type="submit" class="btn btn-go">Verificar</button>
+        <button type="button" id="twofa-back" class="btn btn-line">Volver</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+    </div>
+
+    <div id="nord-signin" class="signin" hidden>
+      <div class="signin-text">
+        <h2 id="h-nord">Conecta tu cuenta de NordVPN</h2>
+        <p>Pega un token de acceso. Se genera en Nord Account → NordVPN → Configuración manual → Generar nuevo token. YTGate lo usa para obtener tu clave NordLynx; no necesita tu contraseña.</p>
+      </div>
+      <p id="nord-error" class="alert" role="alert" hidden></p>
+      <form id="nord-form" class="form form-inline">
+        <div class="field">
+          <label for="nord-token">Token de acceso</label>
+          <input id="nord-token" name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" required>
+        </div>
+        <button type="submit" class="btn btn-go">Conectar cuenta</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+    </div>
+
+    <div id="nord-session" class="session" hidden>
+      <p class="session-who">Cuenta de NordVPN conectada con token</p>
+      <button type="button" id="nord-logout" class="link-btn">Quitar token</button>
+    </div>
+
+    <div id="session" class="session" hidden>
+      <p class="session-who">Sesión de Proton: <strong id="username"></strong></p>
+      <button type="button" id="logout" class="link-btn">Cerrar sesión</button>
+      <p id="session-error" class="alert" role="alert" hidden></p>
+    </div>
+
+    <p id="key-source" class="key-source"></p>
+    <details id="manual" class="manual">
+      <summary>Usar una clave WireGuard manual</summary>
+      <form id="manual-form" class="form">
+        <p class="hint">Sirve si Proton bloquea el inicio de sesión. Pega la clave privada de un fichero de configuración WireGuard de tu cuenta.</p>
+        <div class="field">
+          <label for="manual-key">Clave privada</label>
+          <input id="manual-key" name="privateKey" type="password" autocomplete="off" spellcheck="false" required>
+        </div>
+        <button type="submit" class="btn btn-line">Guardar clave</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+    </details>
+  </section>
+  <section class="place" aria-labelledby="h-place">
+    <h2 id="h-place">VPN de respaldo</h2>
+    <div class="provider" role="radiogroup" aria-label="Proveedor de VPN">
+      <button type="button" role="radio" class="provider-opt" data-provider="proton" aria-checked="false">Proton VPN</button>
+      <button type="button" role="radio" class="provider-opt" data-provider="nordvpn" aria-checked="false">NordVPN</button>
+    </div>
+    <div class="vpn-row">
+      <p id="vpn-status" class="vpn-status">—</p>
+      <button type="button" id="vpn-toggle" class="btn btn-line" hidden></button>
+    </div>
+    <button type="button" id="country-btn" class="country-btn" aria-haspopup="dialog" disabled>
+      <span id="cb-flag" class="flag" aria-hidden="true"></span>
+      <span class="cb-text"><span id="cb-name">Cargando países…</span><span id="cb-count" class="cb-count"></span></span>
+      <svg class="ico cb-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+    </button>
+    <button type="button" id="fastest" class="btn btn-go btn-wide" disabled><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg>Conectar al más rápido</button>
+    <p id="servers-note" class="note" hidden>Sin datos de carga: es la lista guardada. Inicia sesión en Proton para ver qué servidores van más descargados.</p>
+    <h3 id="h-servers" class="list-head">O elige un servidor</h3>
+    <ul id="server-list" class="servers" aria-labelledby="h-servers"></ul>
+    <button type="button" id="more-servers" class="link-btn more" hidden></button>
+    <p id="legend" class="legend" hidden></p>
+    <div class="auto">
+      <label class="auto-row" for="auto-switch">
+        <span>Cambiar solo a un servidor con menos carga cuando nadie esté viendo YouTube</span>
+        <input type="checkbox" id="auto-switch" class="switch" role="switch" aria-describedby="auto-last">
+      </label>
+      <p id="auto-last" class="auto-last" hidden></p>
+    </div>
+  </section>
+  </div>
+
+  <div role="tabpanel" id="panel-stats" class="panel panel-split" aria-labelledby="tab-stats" hidden>
+    <section class="today-box" aria-labelledby="h-today">
+      <h2 id="h-today">Hoy</h2>
+      <p class="today"><span><strong id="t-rx" class="num">—</strong> bajados</span><span><strong id="t-tx" class="num">—</strong> subidos</span></p>
+      <h3 class="list-head">Por salida</h3>
+      <ul id="t-servers" class="by-server"></ul>
+      <p id="t-empty" class="empty" hidden>Hoy todavía no ha pasado tráfico de YouTube.</p>
+    </section>
+    <section class="days" aria-labelledby="h-days">
+      <h2 id="h-days">Últimos 14 días <span class="h-aside">bajada por salida</span></h2>
+      <div class="days-legend" aria-hidden="true">
+        <span class="lg is-relay">Relay</span><span class="lg is-vpn">VPN</span><span class="lg is-home">Directo por España</span>
+      </div>
+      <div id="days-chart" class="days-chart" role="img" aria-label="Bajada diaria de los últimos 14 días"></div>
+      <p id="days-note" class="note" hidden></p>
+      <table class="days-table" id="days-table">
+        <caption class="sr-only">Bajada por día y salida</caption>
+        <thead><tr><th scope="col">Día</th><th scope="col" class="r">Relay</th><th scope="col" class="r">VPN</th><th scope="col" class="r">Directo</th><th scope="col" class="r">Total</th></tr></thead>
+        <tbody id="days-rows"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<dialog id="country-dialog" class="sheet" closedby="any" aria-labelledby="cd-title">
+  <div class="sheet-head">
+    <h1 id="cd-title">Elige país</h1>
+    <form method="dialog"><button class="icon-btn" aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></form>
+  </div>
+  <div class="sheet-search">
+    <label for="country-search" class="sr-only">Buscar país</label>
+    <input id="country-search" type="search" placeholder="Buscar país" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+  </div>
+  <div class="sheet-body">
+    <div id="recent-group">
+      <h2 class="group-head" id="h-recent">Recientes</h2>
+      <ul id="recent-list" class="countries" aria-labelledby="h-recent"></ul>
+    </div>
+    <h2 class="group-head" id="h-all">Todos los países</h2>
+    <ul id="all-list" class="countries" aria-labelledby="h-all"></ul>
+    <p id="no-match" class="empty" hidden></p>
+  </div>
+</dialog>
+</body>
+</html>

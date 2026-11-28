@@ -1,0 +1,10 @@
+YTGate includes third-party material:
+
+internal/proton/fallback/protonvpn.json
+  Snapshot of the Proton VPN server list maintained by gluetun
+  (https://github.com/qdm12/gluetun), used only as an offline fallback.
+  Copyright (c) Quentin McGaw. Licensed under the MIT License.
+
+Go modules (see go.mod) keep their own licenses, among them
+golang.zx2c4.com/wireguard (MIT), gvisor.dev/gvisor (Apache-2.0) and
+github.com/ProtonMail/go-srp (MIT).
