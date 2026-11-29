@@ -200,7 +200,7 @@ async function run(button, fn, onError) {
 
 function connectTo(body, button, message, country) {
   run(button, async () => {
-    await post('/api/connect', body);
+    await post('api/connect', body);
     remember(country);
     toast(message);
     refreshState();
@@ -395,7 +395,7 @@ function heroAction(e) {
   const name = current?.server.name || '';
   if (action === 'relays-off') {
     run(btn, async () => {
-      await post('/api/relays', { enabled: false });
+      await post('api/relays', { enabled: false });
       toast('Relays desactivados. YouTube sale por la VPN.');
       refreshState();
     });
@@ -403,7 +403,7 @@ function heroAction(e) {
   }
   if (action === 'disconnect') {
     run(btn, async () => {
-      await post('/api/disconnect');
+      await post('api/disconnect');
       toast('VPN desconectada. YouTube sale por España.');
       refreshState();
     });
@@ -479,7 +479,7 @@ $('relays-enabled').addEventListener('change', async (e) => {
   const on = sw.checked;
   sw.setAttribute('aria-busy', 'true');
   try {
-    await post('/api/relays', { enabled: on });
+    await post('api/relays', { enabled: on });
     toast(on ? 'Relays activados.' : 'Relays desactivados. YouTube sale por la VPN.');
     await refreshState();
   } catch (err) {
@@ -495,7 +495,7 @@ $('keep-vpn').addEventListener('change', async (e) => {
   const on = sw.checked;
   sw.setAttribute('aria-busy', 'true');
   try {
-    await post('/api/keep-vpn', { enabled: on });
+    await post('api/keep-vpn', { enabled: on });
     toast(on ? 'La VPN se quedará conectada.' : 'La VPN quedará en reserva mientras los relays funcionen.');
     await refreshState();
   } catch (err) {
@@ -514,7 +514,7 @@ $('relays-form').addEventListener('submit', (e) => {
   const manual = $('relays-input').value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
   showFormError(form, null);
   run(form.querySelector('button'), async () => {
-    await post('/api/relays', { manual });
+    await post('api/relays', { manual });
     delete form.dataset.dirty;
     toast('Relays guardados.');
     refreshState();
@@ -538,7 +538,7 @@ $('auto-switch').addEventListener('change', async (e) => {
   const on = sw.checked;
   sw.setAttribute('aria-busy', 'true');
   try {
-    await post('/api/auto-switch', { enabled: on });
+    await post('api/auto-switch', { enabled: on });
     toast(on ? 'Cambio automático activado.' : 'Cambio automático desactivado.');
   } catch (err) {
     sw.checked = !on;
@@ -560,7 +560,7 @@ const findGroup = (c) => groups.find((g) => g.country === c) || groups.find((g) 
 
 async function loadServers() {
   let data;
-  try { data = await (await fetch('/api/servers')).json(); } catch { return; }
+  try { data = await (await fetch('api/servers')).json(); } catch { return; }
   if (!Array.isArray(data)) return;
   for (const g of data) g.servers = uniqueServers(g.servers || []);
   groups = data.sort((a, b) => collator.compare(countryName(a.country), countryName(b.country)));
@@ -983,7 +983,7 @@ function renderDays(days) {
 
 async function loadStats() {
   let days;
-  try { days = await (await fetch('/api/stats')).json(); } catch { return; }
+  try { days = await (await fetch('api/stats')).json(); } catch { return; }
   if (!Array.isArray(days)) return;
   renderToday(days.find((d) => d.date === localDate()) || { rx: 0, tx: 0, byServer: {} });
   renderDays(days);
@@ -1044,7 +1044,7 @@ $('login').addEventListener('submit', (e) => {
   pass.value = ''; // never keep the password around
   showFormError(form, null);
   run(form.querySelector('button[type=submit]'), async () => {
-    await post('/api/login', { username: user, password });
+    await post('api/login', { username: user, password });
     toast('Sesión iniciada.');
     await refreshState();
     loadServers();
@@ -1067,7 +1067,7 @@ $('twofa').addEventListener('submit', (e) => {
   const code = $('twofa-code');
   showFormError(form, null);
   run(form.querySelector('button[type=submit]'), async () => {
-    await post('/api/2fa', { code: code.value });
+    await post('api/2fa', { code: code.value });
     code.value = '';
     need2fa = false;
     toast('Sesión iniciada.');
@@ -1087,7 +1087,7 @@ $('twofa-back').addEventListener('click', () => {
 
 $('logout').addEventListener('click', (e) => {
   run(e.currentTarget, async () => {
-    await post('/api/logout');
+    await post('api/logout');
     toast('Sesión cerrada.');
     await refreshState();
     loadServers();
@@ -1098,7 +1098,7 @@ for (const b of document.querySelectorAll('.provider-opt')) {
   b.addEventListener('click', () => {
     if (b.getAttribute('aria-checked') === 'true') return;
     b.setAttribute('aria-busy', 'true');
-    post('/api/provider', { provider: b.dataset.provider })
+    post('api/provider', { provider: b.dataset.provider })
       .then(async () => {
         toast(`Proveedor: ${PROVIDER[b.dataset.provider]}. Cargando sus servidores…`);
         await refreshState();
@@ -1117,7 +1117,7 @@ $('nord-form').addEventListener('submit', (e) => {
   input.value = '';
   showFormError(form, null);
   run(form.querySelector('button[type=submit]'), async () => {
-    await post('/api/nord/login', { token });
+    await post('api/nord/login', { token });
     toast('Cuenta de NordVPN conectada.');
     await refreshState();
     loadServers();
@@ -1126,7 +1126,7 @@ $('nord-form').addEventListener('submit', (e) => {
 
 $('nord-logout').addEventListener('click', (e) => {
   run(e.currentTarget, async () => {
-    await post('/api/nord/logout');
+    await post('api/nord/logout');
     toast('Token de NordVPN quitado.');
     refreshState();
   });
@@ -1140,7 +1140,7 @@ $('manual-form').addEventListener('submit', (e) => {
   key.value = '';
   showFormError(form, null);
   run(form.querySelector('button'), async () => {
-    await post('/api/manual-key', { privateKey });
+    await post('api/manual-key', { privateKey });
     toast('Clave manual guardada.');
     $('manual').open = false;
     refreshState();
@@ -1203,11 +1203,11 @@ function renderBadges(s) {
 // ---------- Live updates ----------
 
 async function refreshState() {
-  try { renderState(await (await fetch('/api/state')).json()); } catch { /* SSE keeps trying */ }
+  try { renderState(await (await fetch('api/state')).json()); } catch { /* SSE keeps trying */ }
 }
 
 function connect() {
-  const es = new EventSource('/api/events');
+  const es = new EventSource('api/events');
   es.onopen = () => { $('offline').hidden = true; };
   es.onmessage = (msg) => {
     const ev = JSON.parse(msg.data);
