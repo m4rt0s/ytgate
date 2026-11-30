@@ -40,6 +40,7 @@ type demo struct {
 	lastAuto *web.AutoSwitch
 	relays   bool // -relays: YouTube through a relay, VPN in reserve
 	provider string
+	priority []string
 }
 
 func main() {
@@ -78,9 +79,9 @@ func main() {
 	deps := web.Deps{
 		SetRelays:  func(bool, []string) error { return nil },
 		SetKeepVPN: func(bool) error { return nil },
-		SetProvider: func(p string) error {
+		SetPriority: func(order []string) error {
 			d.mu.Lock()
-			d.provider = p
+			d.priority = order
 			d.mu.Unlock()
 			return nil
 		},
@@ -222,6 +223,11 @@ func (d *demo) State() web.State {
 	if st.Provider == "" {
 		st.Provider = "proton"
 	}
+	st.Priority = d.priority
+	if len(st.Priority) == 0 {
+		st.Priority = []string{"relay", "nordvpn", "proton"}
+	}
+	st.Preferred = st.Provider
 	if d.relays {
 		now := time.Now()
 		st.Relays = web.Relays{Enabled: true, DoH: true, Active: "203.0.113.12", Countries: []string{"US", "AL"}, Manual: []string{},

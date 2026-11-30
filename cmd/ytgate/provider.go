@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"ytgate/internal/nordvpn"
 	"ytgate/internal/proton"
+	"ytgate/internal/router"
 	"ytgate/internal/tunnel"
 	"ytgate/internal/web"
 )
@@ -67,10 +69,35 @@ func (a *app) loadProvider() {
 
 // listLocked is the server list of the active provider.
 func (a *app) listLocked() *proton.ServerList {
-	if a.provider == providerNord {
+	return a.listOfLocked(a.provider)
+}
+
+func (a *app) listOfLocked(provider string) *proton.ServerList {
+	if provider == providerNord {
 		return &a.nordServers
 	}
 	return &a.servers
+}
+
+func (a *app) findInLocked(provider, name string) (proton.Server, bool) {
+	for _, s := range a.listOfLocked(provider).Servers {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return proton.Server{}, false
+}
+
+// findAnyLocked looks a server up in both providers' lists, active first.
+func (a *app) findAnyLocked(name string) (proton.Server, bool) {
+	if s, ok := a.findLocked(name); ok {
+		return s, true
+	}
+	other := providerNord
+	if a.provider == providerNord {
+		other = providerProton
+	}
+	return a.findInLocked(other, name)
 }
 
 // NordLogin exchanges an access token for the account's NordLynx key.
@@ -113,15 +140,12 @@ func (a *app) NordLogout() error {
 	return nil
 }
 
-// SetProvider switches the VPN provider: a new tunnel with the provider's
-// address, then (if the VPN was on) the fastest server of the same country,
-// connected or in reserve as the relay logic decides.
-func (a *app) SetProvider(p string) error {
-	if p != providerProton && p != providerNord {
-		return web.UserError(http.StatusBadRequest, msgBadProvider)
-	}
+// switchProvider moves the VPN to provider p: a new tunnel with the
+// provider's address, then (if the VPN was on) server, or the fastest server
+// of the same country, connected or in reserve as the relay logic decides.
+func (a *app) switchProvider(p, server string) error {
 	a.mu.Lock()
-	if a.provider == p {
+	if a.provider == p && server == "" {
 		a.mu.Unlock()
 		return nil
 	}
@@ -134,8 +158,8 @@ func (a *app) SetProvider(p string) error {
 	if name == "" {
 		name = a.lastServer
 	}
-	country := ""
-	if s, ok := a.findLocked(name); ok {
+	country := a.pendingCountry
+	if s, ok := a.findAnyLocked(name); ok {
 		country = s.Country
 	}
 	key, err := throwawayKey()
@@ -150,17 +174,47 @@ func (a *app) SetProvider(p string) error {
 	}
 	old := a.tun
 	a.tun, a.appliedKey, a.provider = nt, "", p
-	a.lastServer, a.desired.Server = "", ""
-	a.restorePending = st.State != "disconnected"
+	a.lastServer, a.desired.Server = "", server
+	a.restorePending = st.State != router.StateDisconnected || server != ""
 	a.pendingCountry = country
 	a.mu.Unlock()
 
 	a.rt.SetTunnel(nt)
 	old.Close()
-	log.Printf("vpn provider: %s (was connected to %s, will pick a server in %q)", p, name, country)
+	log.Printf("vpn provider: %s (was connected to %s, will pick %q in %q)", p, name, server, country)
 	a.kickServers()
 	a.kickGeo()
 	return nil
+}
+
+// ConnectOn connects to a server of the given provider ("" = the one in
+// use). A server of the other provider switches to it; the priority brings
+// the preferred one back later, when nobody is watching.
+func (a *app) ConnectOn(provider, server string) error {
+	a.mu.Lock()
+	same := provider == "" || provider == a.provider
+	a.mu.Unlock()
+	if same {
+		return a.Connect(server)
+	}
+	if provider != providerProton && provider != providerNord {
+		return web.UserError(http.StatusBadRequest, msgBadProvider)
+	}
+	if server == "" {
+		return web.UserError(http.StatusBadRequest, msgNoServer)
+	}
+	a.mu.Lock()
+	if _, ok := a.findInLocked(provider, server); !ok {
+		a.mu.Unlock()
+		return web.UserError(http.StatusBadRequest, fmt.Sprintf(msgUnknownServer, server))
+	}
+	if !a.hasCredsLocked(provider) {
+		a.mu.Unlock()
+		return web.UserError(http.StatusConflict, msgNoKey)
+	}
+	a.providerSwitchAt = time.Now()
+	a.mu.Unlock()
+	return a.switchProvider(provider, server)
 }
 
 func (a *app) kickServers() {
@@ -191,7 +245,10 @@ func (a *app) fetchNordLoads(ctx context.Context) {
 	cp := a.nordServers
 	cp.Servers = append([]proton.Server(nil), a.nordServers.Servers...)
 	country := a.pendingCountry
-	if s, ok := a.findLocked(a.lastServer); ok {
+	if s, ok := a.findAnyLocked(a.lastServer); ok {
+		country = s.Country
+	}
+	if s, ok := a.findAnyLocked(a.rt.Status().Peer.Name); ok {
 		country = s.Country
 	}
 	a.mu.Unlock()

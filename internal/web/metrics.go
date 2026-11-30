@@ -60,6 +60,18 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 		m.family("vpn_provider_info", "gauge", "VPN provider in use for the fallback tunnel.")
 		m.sample("vpn_provider_info", labels{"provider", st.Provider}, 1)
 	}
+	if len(st.Priority) > 0 {
+		m.family("priority_rank", "gauge", "Position of each exit step in the priority (1 = first); direct is always last.")
+		for i, p := range st.Priority {
+			m.sample("priority_rank", labels{"step", p}, float64(i+1))
+		}
+	}
+	if st.Preferred != "" {
+		m.family("vpn_provider_preferred_info", "gauge", "First VPN provider with credentials in the priority.")
+		m.sample("vpn_provider_preferred_info", labels{"provider", st.Preferred}, 1)
+	}
+	m.family("vpn_provider_switches_total", "counter", "Automatic moves between VPN providers since start.")
+	m.sample("vpn_provider_switches_total", nil, float64(st.ProviderSwitches))
 	m.family("keep_vpn", "gauge", "1 if the VPN stays connected while a relay works.")
 	m.sample("keep_vpn", nil, boolf(st.KeepVPN))
 	rs := st.Relays

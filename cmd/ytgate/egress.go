@@ -33,10 +33,11 @@ type relayPool interface {
 // egress chooses, per connection, between the active SNI relay, the VPN
 // router (tunnel, or direct when the tunnel is down) and the direct path.
 type egress struct {
-	pool     relayPool
-	rt       *router.Router
-	direct   func(ctx context.Context, network, addr string) (net.Conn, error)
-	closeAll func()
+	pool      relayPool
+	rt        *router.Router
+	direct    func(ctx context.Context, network, addr string) (net.Conn, error)
+	closeAll  func()
+	preferVPN func() bool // a provider ranked above the relay is in use
 }
 
 // Route implements proxy.Proxy.Route.
@@ -45,6 +46,8 @@ func (e *egress) Route(host, port string) proxy.Route {
 	active := e.pool.Active()
 	switch {
 	case active == "":
+		return vpn
+	case vpn.Path == stats.PathTunnel && e.preferVPN != nil && e.preferVPN():
 		return vpn
 	case relay.Supports(host, port):
 		return proxy.Route{Dial: e.pool.Dial, Path: stats.PathRelay, Server: "relay:" + active, Fallback: &vpn}
@@ -58,7 +61,7 @@ func (e *egress) Route(host, port string) proxy.Route {
 // change only affects the few names that use it; those connections are left
 // to fail on their own instead of cutting every video.
 func (e *egress) vpnSwitched() {
-	if e.pool.Active() == "" {
+	if e.pool.Active() == "" || (e.preferVPN != nil && e.preferVPN()) {
 		e.closeAll()
 	}
 }

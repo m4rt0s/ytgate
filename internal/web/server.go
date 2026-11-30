@@ -43,6 +43,21 @@ type State struct {
 
 	Provider string      `json:"provider"` // proton|nordvpn
 	Nord     NordAccount `json:"nord"`
+
+	// Priority is the exit order (relay, nordvpn, proton); going out directly
+	// is always last. Preferred is the first provider with credentials.
+	Priority         []string        `json:"priority"`
+	Preferred        string          `json:"preferred"`
+	ProviderSwitch   *ProviderSwitch `json:"providerSwitch,omitempty"` // last automatic change
+	ProviderSwitches int             `json:"-"`                        // since start; /metrics only
+}
+
+// ProviderSwitch is an automatic move between VPN providers.
+type ProviderSwitch struct {
+	From   string    `json:"from"`
+	To     string    `json:"to"`
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
 }
 
 // NordAccount is the NordVPN access-token login (no password involved).
@@ -123,7 +138,9 @@ type Deps struct {
 	SetAutoSwitch func(enabled bool) error
 	SetRelays     func(enabled bool, manual []string) error
 	SetKeepVPN    func(enabled bool) error
-	SetProvider   func(provider string) error
+	ServersOf     func(provider string) proton.ServerList // nil = Servers for every provider
+	ConnectOn     func(provider, server string) error     // nil = Connect
+	SetPriority   func(order []string) error
 	NordLogin     func(token string) error
 	NordLogout    func() error
 
@@ -172,19 +189,28 @@ func Handler(d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, daysDTO(d.Days()))
 	})
 	mux.HandleFunc("GET /api/servers", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, groupServers(d.Servers()))
+		writeJSON(w, http.StatusOK, groupServers(d.serversOf(r.URL.Query().Get("provider"))))
 	})
 
-	mux.HandleFunc("POST /api/connect", action(func(in struct{ Server, Country string }) error {
+	mux.HandleFunc("POST /api/connect", action(func(in struct{ Server, Country, Provider string }) error {
 		name := in.Server
 		if in.Country != "" {
-			s, ok := proton.Fastest(d.Servers(), in.Country)
+			s, ok := proton.Fastest(d.serversOf(in.Provider), in.Country)
 			if !ok {
 				return userError{http.StatusBadRequest, msgNoCountry}
 			}
 			name = s.Name
 		}
+		if d.ConnectOn != nil {
+			return d.ConnectOn(in.Provider, name)
+		}
 		return d.Connect(name)
+	}))
+	mux.HandleFunc("POST /api/priority", action(func(in struct{ Order []string }) error {
+		if d.SetPriority == nil {
+			return userError{http.StatusNotFound, msgFailed}
+		}
+		return d.SetPriority(in.Order)
 	}))
 	mux.HandleFunc("POST /api/disconnect", action(func(struct{}) error { return d.Disconnect() }))
 	mux.HandleFunc("POST /api/login", action(func(in struct{ Username, Password string }) error {
@@ -202,9 +228,6 @@ func Handler(d Deps) http.Handler {
 			return userError{http.StatusBadRequest, msgBadRequest}
 		}
 		return d.SetAutoSwitch(*in.Enabled)
-	}))
-	mux.HandleFunc("POST /api/provider", action(func(in struct{ Provider string }) error {
-		return d.SetProvider(strings.TrimSpace(in.Provider))
 	}))
 	mux.HandleFunc("POST /api/nord/login", action(func(in struct{ Token string }) error {
 		return d.NordLogin(in.Token)
@@ -247,6 +270,13 @@ func Handler(d Deps) http.Handler {
 		return nil
 	}))
 	return mux
+}
+
+func (d Deps) serversOf(provider string) proton.ServerList {
+	if provider != "" && d.ServersOf != nil {
+		return d.ServersOf(provider)
+	}
+	return d.Servers()
 }
 
 // event is one SSE message: the state plus the live traffic.

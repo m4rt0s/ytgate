@@ -117,6 +117,7 @@ func run() error {
 	a.loadAutoSwitch()
 	a.loadKeepVPN()
 	a.loadProvider()
+	a.loadPriority()
 	a.nc = &nordvpn.Client{}
 
 	dns, err := config.ParseTunnelDNS(cfg.TunnelDNS)
@@ -140,7 +141,7 @@ func run() error {
 
 	px := &proxy.Proxy{Allowed: cfg.AllowedDomains, Stats: a.stats}
 	direct := router.DirectDialer(cfg.DirectDNS)
-	eg := &egress{direct: direct, closeAll: px.CloseAll}
+	eg := &egress{direct: direct, closeAll: px.CloseAll, preferVPN: a.PreferVPN}
 	a.rt = router.New(a.tun, direct, eg.vpnSwitched, time.Now, st)
 	a.relays = relay.New(st, relay.Dialer(direct), px.CloseAll, time.Now)
 	a.relays.SetCountries(cfg.RelayCountries)
@@ -232,7 +233,9 @@ func (a *app) deps() web.Deps {
 		SetAutoSwitch: a.SetAutoSwitch,
 		SetRelays:     a.SetRelays,
 		SetKeepVPN:    a.SetKeepVPN,
-		SetProvider:   a.SetProvider,
+		ServersOf:     a.ServersOf,
+		ConnectOn:     a.ConnectOn,
+		SetPriority:   a.SetPriority,
 		NordLogin:     a.NordLogin,
 		NordLogout:    a.NordLogout,
 		Version:       buildVersion(),

@@ -89,6 +89,12 @@ type app struct {
 	tunDNS         []netip.Addr      // resolvers inside the tunnel (to rebuild it)
 	pendingCountry string            // after a provider switch: country to pick a server in
 
+	priority           []string              // exit order: relay and providers (priority.json)
+	providerSwitchAt   time.Time             // last provider change, automatic or by hand
+	providerFailedAt   map[string]time.Time  // when a provider's tunnel was given up
+	lastProviderSwitch *providerSwitchRecord // last automatic change, for the UI
+	providerSwitches   int                   // automatic changes since start
+
 	keepVPN      bool      // keep the tunnel up even while a relay works (keepvpn.json)
 	relayOKSince time.Time // tick loop only: since when a relay has been usable
 }
@@ -193,7 +199,7 @@ func (a *app) restore() {
 		return
 	}
 	a.mu.Lock()
-	keep := a.keepVPN
+	keep := a.keepTunnelLocked()
 	a.mu.Unlock()
 	if !keep && a.relays != nil && a.relays.Active() != "" {
 		a.mu.Lock()
@@ -250,6 +256,17 @@ func (a *app) State() web.State {
 		KeepVPN:  a.keepVPN,
 		Provider: a.provider,
 		Nord:     web.NordAccount{LoggedIn: a.nordKey != "", Error: a.nordErr},
+
+		Priority:         append([]string(nil), a.priority...),
+		Preferred:        first(a.vpnOrderLocked()),
+		ProviderSwitches: a.providerSwitches,
+		ProviderSwitch: func() *web.ProviderSwitch {
+			r := a.lastProviderSwitch
+			if r == nil {
+				return nil
+			}
+			return &web.ProviderSwitch{From: r.From, To: r.To, Reason: r.Reason, At: r.At}
+		}(),
 	}
 }
 
@@ -280,9 +297,17 @@ func (a *app) SetRelays(enabled bool, manual []string) error {
 }
 
 func (a *app) Servers() proton.ServerList {
+	return a.ServersOf("")
+}
+
+// ServersOf is the server list of a provider ("" = the one in use).
+func (a *app) ServersOf(provider string) proton.ServerList {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return *a.listLocked()
+	if provider == "" {
+		provider = a.provider
+	}
+	return *a.listOfLocked(provider)
 }
 
 func (a *app) Login(user, pass string) error {

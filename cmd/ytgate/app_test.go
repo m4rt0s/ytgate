@@ -168,7 +168,7 @@ func TestAutoSwitchTickNeedsConnected(t *testing.T) {
 	}
 }
 
-func TestSetProviderSwitchesTunnelAndPicksSameCountry(t *testing.T) {
+func TestSwitchProviderSwitchesTunnelAndPicksSameCountry(t *testing.T) {
 	a := newTestApp(t)
 	a.relays = nil
 	a.provider = providerProton
@@ -188,14 +188,11 @@ func TestSetProviderSwitchesTunnelAndPicksSameCountry(t *testing.T) {
 	old := a.tun
 	// Mark the VPN as wanted so the switch reconnects.
 	a.rt.Reserve(tunnel.Peer{Name: "AL#38"})
-	if err := a.SetProvider(providerNord); err != nil {
+	if err := a.switchProvider(providerNord, ""); err != nil {
 		t.Fatal(err)
 	}
 	if a.tun == old || a.provider != providerNord || !a.restorePending || a.pendingCountry != "Albania" && a.pendingCountry != "AL" {
 		t.Fatalf("tun swapped %v provider %s pending %v country %q", a.tun != old, a.provider, a.restorePending, a.pendingCountry)
-	}
-	if err := a.SetProvider("bogus"); err == nil {
-		t.Fatal("unknown provider accepted")
 	}
 	a.pendingCountry = "AL"
 	a.restore()

@@ -424,3 +424,36 @@ func TestRelaysAction(t *testing.T) {
 		t.Fatalf("calls %v", calls)
 	}
 }
+
+func TestPriorityAndProviderParams(t *testing.T) {
+	d := fakeDeps()
+	var order []string
+	d.SetPriority = func(o []string) error { order = o; return nil }
+	var askedFor, connProv, connName string
+	d.ServersOf = func(p string) proton.ServerList {
+		askedFor = p
+		return proton.ServerList{Source: "nordvpn", Servers: []proton.Server{
+			{Name: "AL#134", Country: "AL", EntryIP: "1.2.3.4", PublicKey: "k", Load: 10, Score: 10, Status: 1, Available: true},
+		}}
+	}
+	d.ConnectOn = func(p, s string) error { connProv, connName = p, s; return nil }
+	h := Handler(d)
+
+	if rec := postJSON(t, h, "/api/priority", `{"order":["relay","nordvpn","proton"]}`); rec.Code != http.StatusOK {
+		t.Fatalf("priority: %d %s", rec.Code, rec.Body)
+	}
+	if strings.Join(order, ",") != "relay,nordvpn,proton" {
+		t.Fatalf("order %v", order)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers?provider=nordvpn", nil))
+	if askedFor != "nordvpn" || !strings.Contains(rec.Body.String(), "AL#134") {
+		t.Fatalf("servers of nordvpn: asked %q body %s", askedFor, rec.Body)
+	}
+	if rec := postJSON(t, h, "/api/connect", `{"provider":"nordvpn","country":"AL"}`); rec.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
+	}
+	if connProv != "nordvpn" || connName != "AL#134" {
+		t.Fatalf("connect on %q %q", connProv, connName)
+	}
+}

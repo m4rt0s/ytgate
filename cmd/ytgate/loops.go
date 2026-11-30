@@ -43,6 +43,7 @@ func (a *app) tickLoop(ctx context.Context) {
 		}
 		a.rt.Tick(ctx)
 		a.standbyTick(time.Now())
+		a.providerTick(time.Now())
 		s := a.rt.Status()
 		if s.State != last.State || s.Peer.Name != last.Peer.Name {
 			a.kickGeo()
@@ -125,14 +126,19 @@ func (a *app) serversLoop(ctx context.Context) {
 	}
 }
 
+// fetchServers refreshes the list of each provider that could be used: the
+// one in use and any other with credentials (the priority may move to it).
 func (a *app) fetchServers(ctx context.Context) {
 	a.mu.Lock()
-	nord := a.provider == providerNord
+	nord := a.provider == providerNord || a.nordKey != ""
 	a.mu.Unlock()
 	if nord {
 		a.fetchNordServers(ctx)
-		return
 	}
+	a.fetchProtonServers(ctx)
+}
+
+func (a *app) fetchProtonServers(ctx context.Context) {
 	if !a.pc.LoggedIn() {
 		return
 	}
@@ -151,11 +157,10 @@ func (a *app) fetchServers(ctx context.Context) {
 
 func (a *app) fetchLoads(ctx context.Context) {
 	a.mu.Lock()
-	nord := a.provider == providerNord
+	nord := a.provider == providerNord || a.nordKey != ""
 	a.mu.Unlock()
 	if nord {
 		a.fetchNordLoads(ctx)
-		return
 	}
 	if !a.pc.LoggedIn() {
 		return

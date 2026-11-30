@@ -77,8 +77,9 @@ func (a *app) standbyTick(now time.Time) {
 		}
 	}
 	a.mu.Lock()
-	keep := a.keepVPN
+	keepVPN, above := a.keepVPN, a.vpnAboveRelayLocked()
 	a.mu.Unlock()
+	keep := keepVPN || above
 	st := a.rt.Status()
 	switch decideStandby(st.State, keep, okFor) {
 	case standbyRest:
@@ -87,8 +88,11 @@ func (a *app) standbyTick(now time.Time) {
 		a.kickGeo()
 	case standbyWake:
 		why := "no relay usable"
-		if keep {
+		switch {
+		case keepVPN:
 			why = "keep-vpn on"
+		case above:
+			why = "provider ranked above the relay"
 		}
 		log.Printf("vpn: %s, reconnecting to %s", why, st.Peer.Name)
 		if err := a.Connect(""); err != nil {
