@@ -66,6 +66,7 @@ func (a *app) loadPriority() {
 		doc.Order = defaultPriority(a.provider)
 	}
 	a.priority = doc.Order
+	a.syncVPNFirstLocked()
 }
 
 // SetPriority saves the new order. The next ticks apply it: a resting VPN
@@ -81,6 +82,7 @@ func (a *app) SetPriority(order []string) error {
 		return fmt.Errorf("save priority: %w", err)
 	}
 	a.priority = order
+	a.syncVPNFirstLocked()
 	a.providerSwitchAt = time.Time{}
 	a.providerFailedAt = nil
 	log.Printf("priority: %v", order)
@@ -117,12 +119,12 @@ func (a *app) keepTunnelLocked() bool {
 }
 
 // PreferVPN tells egress to send YouTube through a connected tunnel rather
-// than the relay.
-func (a *app) PreferVPN() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.vpnAboveRelayLocked()
-}
+// than the relay. Lock-free: the router calls it (via onSwitch) while a.mu
+// is held by connectLocked.
+func (a *app) PreferVPN() bool { return a.vpnFirst.Load() }
+
+// syncVPNFirstLocked refreshes vpnFirst after priority or provider change.
+func (a *app) syncVPNFirstLocked() { a.vpnFirst.Store(a.vpnAboveRelayLocked()) }
 
 type providerInput struct {
 	state          router.State

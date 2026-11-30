@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ytgate/internal/config"
@@ -90,6 +91,7 @@ type app struct {
 	pendingCountry string            // after a provider switch: country to pick a server in
 
 	priority           []string              // exit order: relay and providers (priority.json)
+	vpnFirst           atomic.Bool           // provider in use ranks above the relay (read lock-free by egress)
 	providerSwitchAt   time.Time             // last provider change, automatic or by hand
 	providerFailedAt   map[string]time.Time  // when a provider's tunnel was given up
 	lastProviderSwitch *providerSwitchRecord // last automatic change, for the UI

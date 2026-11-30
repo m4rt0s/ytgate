@@ -99,14 +99,17 @@ func TestVPNAboveRelayKeepsTunnel(t *testing.T) {
 	a := newTestApp(t)
 	a.provider = providerNord
 	a.priority = []string{"relay", "nordvpn", "proton"}
+	a.syncVPNFirstLocked()
 	if a.PreferVPN() || a.keepTunnelLocked() {
 		t.Fatal("relay first: the VPN rests")
 	}
 	a.priority = []string{"nordvpn", "relay", "proton"}
+	a.syncVPNFirstLocked()
 	if !a.PreferVPN() || !a.keepTunnelLocked() {
 		t.Fatal("NordVPN above the relay: the tunnel stays and carries YouTube")
 	}
 	a.provider = providerProton // backup in use, ranked below the relay
+	a.syncVPNFirstLocked()
 	if a.PreferVPN() {
 		t.Fatal("Proton below the relay must not take YouTube from it")
 	}
@@ -205,5 +208,45 @@ func TestSwitchProviderKeepsCountryAcrossLists(t *testing.T) {
 	}
 	if a.pendingCountry == "" {
 		t.Fatalf("country lost: %q", a.pendingCountry)
+	}
+}
+
+// Regression: connectLocked holds a.mu and the router's onSwitch reaches
+// PreferVPN; it must not take a.mu again.
+func TestConnectWhileRelayActiveDoesNotDeadlock(t *testing.T) {
+	a := newTestApp(t)
+	a.manualKey = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="
+	a.provider = providerProton
+	a.priority = []string{"relay", "proton", "nordvpn"}
+	noDial := func(context.Context, string, string) (net.Conn, error) { return nil, net.ErrClosed }
+	eg := &egress{pool: &fakePool{active: "203.0.113.11"}, direct: noDial, closeAll: func() {}, preferVPN: a.PreferVPN}
+	a.rt = router.New(upTunnel{}, noDial, eg.vpnSwitched, time.Now, a.st)
+	eg.rt = a.rt
+	if err := a.Connect("AL#38"); err != nil {
+		t.Fatal(err)
+	}
+	a.rt.Tick(context.Background())
+	if a.rt.Status().State != router.StateConnected {
+		t.Fatalf("state %s", a.rt.Status().State)
+	}
+	other := ""
+	for _, s := range a.servers.Servers {
+		if s.Name != "AL#38" && s.Country == a.servers.Servers[0].Country {
+			other = s.Name
+			break
+		}
+	}
+	if other == "" {
+		t.Fatal("no second server in the fallback list")
+	}
+	done := make(chan error, 1)
+	go func() { done <- a.Connect(other) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Connect deadlocked")
 	}
 }

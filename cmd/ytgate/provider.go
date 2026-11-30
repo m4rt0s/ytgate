@@ -174,6 +174,7 @@ func (a *app) switchProvider(p, server string) error {
 	}
 	old := a.tun
 	a.tun, a.appliedKey, a.provider = nt, "", p
+	a.syncVPNFirstLocked()
 	a.lastServer, a.desired.Server = "", server
 	a.restorePending = st.State != router.StateDisconnected || server != ""
 	a.pendingCountry = country
