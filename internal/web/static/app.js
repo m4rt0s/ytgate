@@ -228,10 +228,24 @@ function relayCountry(s, r) {
 const activeRelay = (s) => (s.relays && s.relays.active ? s.relays.list.find((r) => r.addr === s.relays.active) : null);
 
 const PROVIDER = { proton: 'Proton', nordvpn: 'NordVPN' };
+
+// Exit priority: a provider ranked above the relay carries YouTube while its
+// tunnel is connected, even if a relay works.
+const rank = (s, step) => (s.priority || []).indexOf(step);
+const vpnAboveRelay = (s) => rank(s, s.provider) >= 0 && rank(s, s.provider) < rank(s, 'relay');
+const relayCarries = (s) => !!activeRelay(s) && !(vpnAboveRelay(s) && s.state === 'connected');
 const VPN_STATE = { connected: 'conectada', connecting: 'conectando', fallback: 'caída', disconnected: 'desconectada', standby: 'en reserva' };
 
 function describe(s) {
-  const r = activeRelay(s);
+  const d = describeExit(s);
+  if (s.preferred && s.provider !== s.preferred && !d.note && s.state !== 'disconnected' && !relayCarries(s)) {
+    d.note = `Usando ${PROVIDER[s.provider]} de respaldo: ${PROVIDER[s.preferred]} va primero en el orden de salida.`;
+  }
+  return d;
+}
+
+function describeExit(s) {
+  const r = relayCarries(s) && activeRelay(s);
   if (r) {
     const c = relayCountry(s, r);
     return c
@@ -317,6 +331,7 @@ function renderState(s) {
   renderAutoSwitch(s);
   renderRelays(s);
   renderBadges(s);
+  renderPriority(s);
   markCurrentServer();
 
   // Follow the server's country in the picker until the viewer picks one.
@@ -334,7 +349,7 @@ function fact(row, label, value) {
 
 function renderFacts(s) {
   const st = s.state;
-  const r = activeRelay(s);
+  const r = relayCarries(s) && activeRelay(s);
   if (r) {
     fact('server', 'Relay', r.addr);
     fact('ip', 'Latencia', r.latencyMs ? `${Math.round(r.latencyMs)} ms` : 'midiendo…');
@@ -345,7 +360,7 @@ function renderFacts(s) {
     return;
   }
   const showServer = st !== 'disconnected' && s.server.name;
-  fact('server', 'Servidor', showServer ? serverLabel(s.server) : null);
+  fact('server', 'Servidor', showServer ? `${PROVIDER[s.provider] || ''} ${serverLabel(s.server)}`.trim() : null);
   fact('ip', 'IP de salida', s.exit.ip || 'comprobando…');
   fact('geo', 'País según Cloudflare', s.exit.geoCountry ? countryName(s.exit.geoCountry) : 'comprobando…');
   const hs = when(s.lastHandshake);
@@ -367,7 +382,7 @@ function renderActions(s) {
   const name = s.server.name;
   $('secondary').hidden = true;
   p.hidden = true;
-  if (activeRelay(s)) return;
+  if (relayCarries(s)) return;
   if (s.state === 'fallback') setButton(p, 'btn-on-warn', name ? `Reintentar con ${name}` : 'Reintentar', 'retry');
   else if (s.state === 'disconnected') setButton(p, 'btn-go', name ? `Conectar con ${name}` : 'Conectar la VPN', 'connect');
 }
@@ -378,10 +393,15 @@ function renderVPNRow(s) {
   status.dataset.state = st;
   const since = when(s.since);
   for (const b of document.querySelectorAll('.provider-opt')) {
-    if (!b.hasAttribute('aria-busy')) b.setAttribute('aria-checked', String(b.dataset.provider === (s.provider || 'proton')));
+    b.setAttribute('aria-checked', String(b.dataset.provider === viewed()));
+    const tag = b.querySelector('.prov-tag');
+    const inUse = b.dataset.provider === s.provider;
+    tag.hidden = !inUse;
+    setText(tag, inUse ? 'en uso' : '');
   }
+  const prov = PROVIDER[s.provider] || 'VPN';
   status.replaceChildren(
-    s.server.name ? `${s.server.name}, ${VPN_STATE[st] || st}` : `VPN ${VPN_STATE[st] || st}`,
+    s.server.name ? `${prov} ${s.server.name}, ${VPN_STATE[st] || st}` : `${prov} ${VPN_STATE[st] || st}`,
     el('span', 'since', since ? ` · desde ${ago(since)}` : ''));
   const t = $('vpn-toggle');
   if (st === 'disconnected') setButton(t, 'btn-go', 'Conectar', 'connect');
@@ -551,6 +571,8 @@ $('auto-switch').addEventListener('change', async (e) => {
 // ---------- Countries and servers ----------
 
 let groups = [];
+let viewProv = ''; // provider whose account and servers the VPN tab shows ('' = the one in use)
+const viewed = () => viewProv || current?.provider || 'proton';
 let selected = '';
 let userPicked = false;
 let showAll = false;
@@ -560,7 +582,9 @@ const findGroup = (c) => groups.find((g) => g.country === c) || groups.find((g) 
 
 async function loadServers() {
   let data;
-  try { data = await (await fetch('api/servers')).json(); } catch { return; }
+  const prov = viewed();
+  try { data = await (await fetch(`api/servers?provider=${encodeURIComponent(prov)}`)).json(); } catch { return; }
+  if (prov !== viewed()) return; // the viewer switched provider meanwhile
   if (!Array.isArray(data)) return;
   for (const g of data) g.servers = uniqueServers(g.servers || []);
   groups = data.sort((a, b) => collator.compare(countryName(a.country), countryName(b.country)));
@@ -648,7 +672,7 @@ function renderServers() {
   const g = findGroup(selected);
   const all = g ? [...g.servers].sort(byLoad) : [];
   const known = all.some((s) => s.load >= 0);
-  const curName = current && current.state !== 'disconnected' ? current.server.name : '';
+  const curName = current && current.state !== 'disconnected' && viewed() === current.provider ? current.server.name : '';
   let shown = showAll ? all : all.slice(0, VISIBLE);
   const cur = all.find((s) => s.name === curName);
   if (cur && !shown.includes(cur)) shown = [cur, ...shown.slice(0, VISIBLE - 1)];
@@ -692,7 +716,7 @@ function renderServers() {
     tail.append(el('span', 'srv-badge', 'En uso'), svgIcon('i-go'));
     btn.append(tail);
 
-    btn.addEventListener('click', () => connectTo({ server: s.name }, btn, `Conectando con ${s.name}…`, g.country));
+    btn.addEventListener('click', () => connectTo({ server: s.name, provider: viewed() }, btn, `Conectando con ${PROVIDER[viewed()]} ${s.name}…`, g.country));
     li.append(btn);
     return li;
   });
@@ -716,7 +740,7 @@ function renderServers() {
 }
 
 function markCurrentServer() {
-  const name = current && current.state !== 'disconnected' ? current.server.name : '';
+  const name = current && current.state !== 'disconnected' && viewed() === current.provider ? current.server.name : '';
   for (const li of $('server-list').children) {
     const on = li.dataset.name === name;
     li.classList.toggle('is-current', on);
@@ -732,8 +756,8 @@ $('more-servers').addEventListener('click', () => { showAll = !showAll; renderSe
 $('fastest').addEventListener('click', (e) => {
   const g = findGroup(selected);
   if (!g) return;
-  connectTo({ country: g.country }, e.currentTarget,
-    `Conectando con el servidor más rápido de ${countryName(g.country)}…`, g.country);
+  connectTo({ country: g.country, provider: viewed() }, e.currentTarget,
+    `Conectando con el servidor más rápido de ${PROVIDER[viewed()]} en ${countryName(g.country)}…`, g.country);
 });
 
 // ---------- Country dialog ----------
@@ -1000,7 +1024,7 @@ function showFormError(form, err) {
 }
 
 function renderAccount(s) {
-  const nord = s.provider === 'nordvpn';
+  const nord = viewed() === 'nordvpn';
   const n = s.nord || {};
   $('nord-signin').hidden = !nord || n.loggedIn;
   $('nord-session').hidden = !nord || !n.loggedIn;
@@ -1011,7 +1035,7 @@ function renderAccount(s) {
     $('account').dataset.mode = n.loggedIn ? 'line' : 'signin';
     $('signin').hidden = true;
     $('session').hidden = true;
-    setText($('key-source'), n.loggedIn ? 'Clave WireGuard en uso: NordLynx de tu cuenta' : '');
+    setText($('key-source'), n.loggedIn ? 'Clave WireGuard: NordLynx de tu cuenta' : '');
     $('key-source').dataset.source = n.loggedIn ? 'nordvpn' : 'none';
     return;
   }
@@ -1031,8 +1055,9 @@ function renderAccount(s) {
   }
   const src = { proton: 'de Proton', manual: 'manual' };
   const ks = $('key-source');
-  setText(ks, `Clave WireGuard en uso: ${src[s.keySource] || 'ninguna'}`);
-  ks.dataset.source = s.keySource || 'none';
+  const key = s.provider === 'proton' ? s.keySource : a.loggedIn ? 'proton' : '';
+  setText(ks, `Clave WireGuard: ${src[key] || (s.provider === 'proton' ? 'ninguna' : 'la de Proton al usarla')}`);
+  ks.dataset.source = key || 'none';
 }
 
 $('login').addEventListener('submit', (e) => {
@@ -1094,18 +1119,15 @@ $('logout').addEventListener('click', (e) => {
   });
 });
 
+// The provider switch only chooses what the VPN tab shows; which provider
+// carries traffic follows the exit priority in Settings.
 for (const b of document.querySelectorAll('.provider-opt')) {
   b.addEventListener('click', () => {
-    if (b.getAttribute('aria-checked') === 'true') return;
-    b.setAttribute('aria-busy', 'true');
-    post('api/provider', { provider: b.dataset.provider })
-      .then(async () => {
-        toast(`Proveedor: ${PROVIDER[b.dataset.provider]}. Cargando sus servidores…`);
-        await refreshState();
-        setTimeout(loadServers, 4000);
-      })
-      .catch((err) => toast(err.message, true))
-      .finally(() => b.removeAttribute('aria-busy'));
+    if (b.dataset.provider === viewed()) return;
+    viewProv = b.dataset.provider;
+    userPicked = false;
+    if (current) { renderVPNRow(current); renderAccount(current); }
+    loadServers();
   });
 }
 
@@ -1147,6 +1169,189 @@ $('manual-form').addEventListener('submit', (e) => {
   }, (err) => showFormError(form, err));
 });
 
+// ---------- Settings: exit priority ----------
+
+const STEP = { relay: 'Relay SNI', nordvpn: 'NordVPN', proton: 'Proton VPN' };
+let prioOrder = []; // order as shown
+let prioDrag = null;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// Which step carries YouTube now ('' = directly from home).
+function carrying(s) {
+  if (relayCarries(s)) return 'relay';
+  return s.state === 'connected' ? s.provider : '';
+}
+
+function stepInfo(step, s) {
+  const using = carrying(s) === step;
+  if (step === 'relay') {
+    const rs = s.relays || { list: [] };
+    if (!rs.enabled) return { meta: 'Apagados en la pestaña Relays: se salta', off: true };
+    if (!rs.list.length) return { meta: 'No hay relays: se salta', off: true };
+    const ok = rs.list.filter((r) => r.usable).length;
+    return { meta: `${ok} de ${rs.list.length} funcionando`, off: !ok, using };
+  }
+  const has = step === 'nordvpn' ? !!(s.nord && s.nord.loggedIn) : s.account.loggedIn || (s.provider === 'proton' && s.keySource === 'manual');
+  if (!has) return { meta: step === 'nordvpn' ? 'Sin token: se salta' : 'Sin sesión: se salta', off: true };
+  if (s.provider !== step) return { meta: 'Lista, de respaldo' };
+  const srv = s.server.name ? `${s.server.name}, ` : '';
+  return { meta: `${srv}${VPN_STATE[s.state] || s.state}`, off: s.state === 'fallback', using };
+}
+
+function prioItem(step) {
+  const li = el('li', 'prio-item');
+  li.dataset.step = step;
+  const grip = el('span', 'prio-grip');
+  grip.setAttribute('aria-hidden', 'true');
+  grip.append(svgIcon('i-grip'));
+  grip.addEventListener('pointerdown', (e) => dragStart(e, li));
+  const main = el('span', 'prio-main');
+  const name = el('span', 'prio-name', STEP[step]);
+  name.append(el('span', 'prio-badge', 'En uso'));
+  main.append(name, el('span', 'prio-meta'));
+  const moves = el('span', 'prio-moves');
+  for (const [dir, label] of [[-1, 'Subir'], [1, 'Bajar']]) {
+    const b = el('button', `prio-move ${dir < 0 ? 'is-up' : 'is-down'}`);
+    b.type = 'button';
+    b.dataset.dir = String(dir);
+    b.setAttribute('aria-label', `${label} ${STEP[step]}`);
+    b.append(svgIcon('i-up'));
+    b.addEventListener('click', () => moveStep(step, dir));
+    moves.append(b);
+  }
+  li.append(grip, el('span', 'prio-rank num'), main, moves);
+  return li;
+}
+
+function renderPriority(s) {
+  if (prioDrag) return;
+  const order = s.priority || [];
+  const list = $('prio-list');
+  if (order.join() !== prioOrder.join() || list.children.length !== order.length) {
+    prioOrder = [...order];
+    list.replaceChildren(...order.map(prioItem));
+  }
+  updatePrioRows(s);
+  const sw = s.providerSwitch;
+  const p = $('prio-switch');
+  p.hidden = !sw;
+  if (sw) {
+    const at = when(sw.at);
+    setText(p, `Último cambio automático: ${PROVIDER[sw.from] || sw.from} → ${PROVIDER[sw.to] || sw.to} (${sw.reason})${at ? `, ${ago(at)}` : ''}.`);
+  }
+}
+
+function updatePrioRows(s) {
+  const items = [...$('prio-list').children];
+  items.forEach((li, i) => {
+    setText(li.querySelector('.prio-rank'), String(i + 1));
+    const [up, down] = li.querySelectorAll('.prio-move');
+    up.disabled = i === 0;
+    down.disabled = i === items.length - 1;
+    if (!s) return;
+    const info = stepInfo(li.dataset.step, s);
+    setText(li.querySelector('.prio-meta'), info.meta);
+    li.classList.toggle('is-off', !!info.off);
+    li.querySelector('.prio-badge').hidden = !info.using;
+  });
+}
+
+async function savePriority(order, prev) {
+  prioOrder = order;
+  try {
+    await post('api/priority', { order });
+    toast(`Orden guardado: ${order.map((x) => STEP[x]).join(' → ')} → directo.`);
+    refreshState();
+  } catch (err) {
+    toast(err.message, true);
+    prioOrder = [];
+    if (current) renderPriority({ ...current, priority: prev });
+  }
+}
+
+function moveStep(step, dir) {
+  const prev = [...prioOrder];
+  const i = prev.indexOf(step);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= prev.length) return;
+  const order = [...prev];
+  [order[i], order[j]] = [order[j], order[i]];
+  const list = $('prio-list');
+  const li = list.querySelector(`[data-step="${step}"]`);
+  const other = list.children[j];
+  flip(other, () => (dir < 0 ? list.insertBefore(li, other) : list.insertBefore(other, li)));
+  updatePrioRows(current);
+  // Keep the focus on the moved row; at an end, on the arrow still usable.
+  const btns = li.querySelectorAll('.prio-move');
+  const keep = dir < 0 ? btns[0] : btns[1];
+  (keep.disabled ? btns[dir < 0 ? 1 : 0] : keep).focus();
+  savePriority(order, prev);
+}
+
+// flip slides el from where it was to where change() puts it.
+function flip(el, change) {
+  const before = el.getBoundingClientRect().top;
+  change();
+  if (reducedMotion.matches) return;
+  const dy = before - el.getBoundingClientRect().top;
+  if (!dy) return;
+  el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+}
+
+function dragStart(e, li) {
+  if (e.button !== 0 || prioDrag) return;
+  e.preventDefault();
+  const grip = e.currentTarget;
+  try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+  prioDrag = { li, grip, id: e.pointerId, y: e.clientY, prev: [...prioOrder] };
+  li.classList.add('is-dragging');
+  $('prio-list').classList.add('is-sorting');
+  window.addEventListener('pointermove', dragMove);
+  window.addEventListener('pointerup', dragEnd);
+  window.addEventListener('pointercancel', dragEnd);
+  window.addEventListener('blur', dragEnd);
+  grip.addEventListener('lostpointercapture', dragEnd);
+}
+
+function dragMove(e) {
+  const d = prioDrag;
+  if (!d || e.pointerId !== d.id) return;
+  const list = $('prio-list');
+  const mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
+  // A fast move can pass several rows between two events.
+  for (;;) {
+    const prev = d.li.previousElementSibling;
+    const next = d.li.nextElementSibling;
+    if (prev && e.clientY < mid(prev)) {
+      d.y -= prev.offsetHeight;
+      flip(prev, () => list.insertBefore(d.li, prev));
+    } else if (next && e.clientY > mid(next)) {
+      d.y += next.offsetHeight;
+      flip(next, () => list.insertBefore(next, d.li));
+    } else break;
+    d.li.style.transform = `translateY(${e.clientY - d.y}px)`;
+  }
+  updatePrioRows(null);
+  d.li.style.transform = `translateY(${e.clientY - d.y}px)`;
+}
+
+function dragEnd(e) {
+  const d = prioDrag;
+  if (!d || (e.pointerId !== undefined && e.pointerId !== d.id)) return;
+  prioDrag = null;
+  window.removeEventListener('pointermove', dragMove);
+  window.removeEventListener('pointerup', dragEnd);
+  window.removeEventListener('pointercancel', dragEnd);
+  window.removeEventListener('blur', dragEnd);
+  d.grip.removeEventListener('lostpointercapture', dragEnd);
+  d.li.style.transform = '';
+  d.li.classList.remove('is-dragging');
+  $('prio-list').classList.remove('is-sorting');
+  const order = [...$('prio-list').children].map((li) => li.dataset.step);
+  updatePrioRows(current);
+  if (order.join() !== d.prev.join()) savePriority(order, d.prev);
+}
+
 // ---------- Tabs ----------
 
 const TABS = [...document.querySelectorAll('[role="tab"]')];
@@ -1161,12 +1366,22 @@ function showTab(name, focus = false) {
   }
   document.body.dataset.tab = tab.dataset.tab;
   if (focus) tab.focus();
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const hash = tab === TABS[0] ? '' : `#${tab.dataset.tab}`;
   if (location.hash !== hash) window.history.replaceState(null, '', hash || location.pathname);
   if (tab.dataset.tab === 'estadisticas') loadStats();
 }
 
 for (const t of TABS) t.addEventListener('click', () => showTab(t.dataset.tab));
+
+function tabsOverflow() {
+  const l = $('tablist');
+  l.classList.toggle('is-more-start', l.scrollLeft > 2);
+  l.classList.toggle('is-more-end', l.scrollLeft + l.clientWidth < l.scrollWidth - 2);
+}
+$('tablist').addEventListener('scroll', tabsOverflow, { passive: true });
+window.addEventListener('resize', tabsOverflow);
+tabsOverflow();
 $('tablist').addEventListener('keydown', (e) => {
   const i = TABS.indexOf(document.activeElement);
   if (i < 0) return;

@@ -20,6 +20,8 @@
   <symbol id="i-go" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9 1.8 3.5 9h4L7 14.2 12.5 7h-4z" fill="currentColor"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></g></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="m4.5 9.5 3.5-3.5 3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -51,6 +53,7 @@
     <button type="button" role="tab" class="tab" id="tab-relays" data-tab="relays" aria-controls="panel-relays" aria-selected="false" tabindex="-1">Relays<span id="tb-relays" class="tab-badge" hidden></span></button>
     <button type="button" role="tab" class="tab" id="tab-vpn" data-tab="vpn" aria-controls="panel-vpn" aria-selected="false" tabindex="-1">VPN<span id="tb-vpn" class="tab-badge" hidden></span></button>
     <button type="button" role="tab" class="tab" id="tab-stats" data-tab="estadisticas" aria-controls="panel-stats" aria-selected="false" tabindex="-1">Estadísticas</button>
+    <button type="button" role="tab" class="tab" id="tab-settings" data-tab="ajustes" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Ajustes</button>
   </div>
 </nav>
 
@@ -197,9 +200,9 @@
   </section>
   <section class="place" aria-labelledby="h-place">
     <h2 id="h-place">VPN de respaldo</h2>
-    <div class="provider" role="radiogroup" aria-label="Proveedor de VPN">
-      <button type="button" role="radio" class="provider-opt" data-provider="proton" aria-checked="false">Proton VPN</button>
-      <button type="button" role="radio" class="provider-opt" data-provider="nordvpn" aria-checked="false">NordVPN</button>
+    <div class="provider" role="radiogroup" aria-label="Ver la cuenta y los servidores de">
+      <button type="button" role="radio" class="provider-opt" data-provider="proton" aria-checked="false">Proton VPN<span class="prov-tag" hidden></span></button>
+      <button type="button" role="radio" class="provider-opt" data-provider="nordvpn" aria-checked="false">NordVPN<span class="prov-tag" hidden></span></button>
     </div>
     <div class="vpn-row">
       <p id="vpn-status" class="vpn-status">—</p>
@@ -246,6 +249,25 @@
         <thead><tr><th scope="col">Día</th><th scope="col" class="r">Relay</th><th scope="col" class="r">VPN</th><th scope="col" class="r">Directo</th><th scope="col" class="r">Total</th></tr></thead>
         <tbody id="days-rows"></tbody>
       </table>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-settings" class="panel panel-split" aria-labelledby="tab-settings" hidden>
+    <section class="prio" aria-labelledby="h-prio">
+      <h2 id="h-prio">Orden de salida</h2>
+      <p class="note" id="prio-hint">YouTube sale por el primero que funcione. Arrastra las filas, o usa las flechas, para cambiar el orden.</p>
+      <ol id="prio-list" class="prio-list" aria-labelledby="h-prio" aria-describedby="prio-hint"></ol>
+      <p class="prio-last"><span class="prio-rank num" aria-hidden="true">4</span><span><strong>Directo por España</strong><span class="prio-meta">Siempre al final, solo si falla todo lo demás.</span></span></p>
+    </section>
+    <section class="prio-help" aria-labelledby="h-prio-help">
+      <h2 id="h-prio-help">Cómo se aplica</h2>
+      <ul class="prio-rules">
+        <li>Lo que esté por encima del relay se usa antes que él. Con el relay primero, la VPN espera en reserva sin conectar.</li>
+        <li>Un proveedor sin cuenta o sin token se salta.</li>
+        <li>Si el túnel de un proveedor sigue caído 2 minutos, pasa al siguiente, al servidor más rápido del mismo país.</li>
+        <li>Vuelve al preferido cuando la VPN pasa a reserva o, si se está usando el de respaldo, cada 30 minutos cuando nadie ve YouTube.</li>
+      </ul>
+      <p id="prio-switch" class="auto-last" hidden></p>
     </section>
   </div>
 </main>

@@ -365,6 +365,14 @@ abbr[title] { text-decoration: none; }
   scrollbar-width: none;
 }
 .tabs-inner::-webkit-scrollbar { display: none; }
+/* More tabs than fit: fade the edge that hides some. */
+.tabs-inner.is-more-end { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.tabs-inner.is-more-start { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.tabs-inner.is-more-start.is-more-end { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+@media (max-width: 480px) {
+  .tabs-inner { gap: 0; }
+  .tab { padding: 0 9px; }
+}
 .tab {
   position: relative;
   display: inline-flex;
@@ -1035,4 +1043,103 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
 .provider-opt[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 @media (hover: hover) and (pointer: fine) {
   .provider-opt:not([aria-checked="true"]):hover { color: var(--ink); }
+}
+
+.prov-tag {
+  margin-left: 6px;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--vpn-soft);
+  color: var(--vpn);
+  vertical-align: 1px;
+}
+
+/* ---------- Settings: exit priority ---------- */
+
+.prio, .prio-help { display: grid; gap: 12px; align-content: start; }
+.prio h2, .prio-help h2 { margin-bottom: 4px; }
+.prio-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.prio-item, .prio-last {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 64px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.prio-last { grid-template-columns: 44px auto minmax(0, 1fr); color: var(--ink-2); border-bottom: 0; }
+.prio-last .prio-rank { grid-column: 2; }
+.prio-grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -4px 0;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  border-radius: var(--radius-s);
+}
+.prio-grip .ico { width: 18px; height: 18px; }
+.prio-rank {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.prio-item[data-step="relay"] .prio-rank { background: var(--relay-soft); color: var(--relay); }
+.prio-item:not([data-step="relay"]) .prio-rank { background: var(--vpn-soft); color: var(--vpn); }
+.prio-last .prio-rank { background: var(--home-soft); color: var(--home); }
+.prio-main { display: flex; flex-direction: column; min-width: 0; }
+.prio-name { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.prio-meta { display: block; font-size: 0.875rem; color: var(--ink-3); }
+.prio-item.is-off .prio-meta { color: var(--home); }
+.prio-badge {
+  font-size: 0.75rem;
+  font-weight: 650;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--vpn);
+  color: var(--vpn-ink);
+}
+.prio-item[data-step="relay"] .prio-badge { background: var(--relay); color: var(--relay-ink); }
+.prio-moves { display: flex; gap: 2px; }
+.prio-move {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.prio-move .ico { width: 18px; height: 18px; }
+.prio-move.is-down .ico { transform: rotate(180deg); }
+.prio-move:disabled { opacity: 0.3; cursor: default; }
+.prio-move:focus-visible, .prio-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.prio-item.is-dragging {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  border-radius: var(--radius-s);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
+  transition: box-shadow 160ms var(--ease-out);
+}
+.prio-item.is-dragging .prio-grip { cursor: grabbing; }
+.prio-list.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.prio-rules { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; color: var(--ink-2); font-size: 0.9375rem; }
+@media (hover: hover) and (pointer: fine) {
+  .prio-move:not(:disabled):hover, .prio-grip:hover { background: var(--bg-2); color: var(--ink); }
 }
