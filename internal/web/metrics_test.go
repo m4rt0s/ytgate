@@ -184,3 +184,24 @@ func TestEscapeLabel(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestExitPath(t *testing.T) {
+	relay := Relays{Active: "203.0.113.1"}
+	for _, tc := range []struct {
+		name string
+		st   State
+		want string
+	}{
+		{"relay carries, VPN in reserve", State{State: "standby", Relays: relay, Priority: []string{"relay", "nordvpn"}}, "relay"},
+		{"relay first, VPN kept connected", State{State: "connected", Relays: relay, Priority: []string{"relay", "nordvpn"}}, "relay"},
+		{"VPN first and connected", State{State: "connected", Relays: relay, Priority: []string{"nordvpn", "relay"}}, "vpn"},
+		{"VPN first but down: relay", State{State: "fallback", Relays: relay, Priority: []string{"nordvpn", "relay"}}, "relay"},
+		{"no relay, VPN connected", State{State: "connected", Priority: []string{"relay", "nordvpn"}}, "vpn"},
+		{"no relay, tunnel down", State{State: "fallback"}, "direct"},
+		{"nothing", State{State: "disconnected"}, "direct"},
+	} {
+		if got := ExitPath(tc.st); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

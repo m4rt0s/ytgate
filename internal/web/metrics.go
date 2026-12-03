@@ -62,6 +62,11 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 			m.sample("priority_rank", labels{"step", p}, float64(i+1))
 		}
 	}
+	m.family("exit_path", "gauge", "1 for the path YouTube leaves through now: relay, vpn or direct.")
+	cur := ExitPath(st)
+	for _, p := range []string{"relay", "vpn", "direct"} {
+		m.sample("exit_path", labels{"path", p}, boolf(cur == p))
+	}
 	m.family("keep_vpn", "gauge", "1 if the VPN stays connected while a relay works.")
 	m.sample("keep_vpn", nil, boolf(st.KeepVPN))
 	type syncRow struct {
@@ -208,6 +213,29 @@ func (m *metricWriter) sample(name string, l labels, v float64) {
 // escapeLabel escapes a label value: backslash, double quote and newline.
 func escapeLabel(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s)
+}
+
+// ExitPath is where YouTube leaves through now, as the UI shows it: the
+// active relay unless NordVPN ranks above it and is connected; else the VPN
+// when connected; else directly.
+func ExitPath(st State) string {
+	vpnFirst := false
+	for _, s := range st.Priority {
+		if s == "relay" {
+			break
+		}
+		if s == "nordvpn" {
+			vpnFirst = true
+			break
+		}
+	}
+	switch {
+	case st.Relays.Active != "" && !(vpnFirst && st.State == "connected"):
+		return "relay"
+	case st.State == "connected":
+		return "vpn"
+	}
+	return "direct"
 }
 
 func boolf(b bool) float64 {
