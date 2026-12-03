@@ -92,6 +92,7 @@ html {
   -webkit-tap-highlight-color: transparent;
   accent-color: var(--vpn);
   scrollbar-color: var(--line-2) transparent;
+  scrollbar-gutter: stable; /* tabs of different height must not shift the page sideways */
 }
 
 body {
@@ -506,10 +507,10 @@ h2 {
   color: var(--ink-3);
 }
 
-/* Rows bleed 12px each side so their text lines up with the headings while
-   hover and the current row get a padded background. Three fixed columns
-   keep every load bar and the badge in the same place. */
-.servers { display: grid; gap: 2px; margin-inline: -12px; }
+/* Same row pattern as the relay list (hairlines, tinted current row); three
+   fixed columns keep every load bar and the badge in the same place. */
+.servers { border-top: 1px solid var(--line); }
+.srv-item { border-bottom: 1px solid var(--line); }
 .srv {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 7.5rem 6.5rem;
@@ -517,9 +518,8 @@ h2 {
   column-gap: 16px;
   width: 100%;
   min-height: 58px;
-  padding: 9px 12px;
+  padding: 9px 4px;
   border: 0;
-  border-radius: var(--radius-s);
   background: none;
   text-align: left;
   cursor: pointer;
