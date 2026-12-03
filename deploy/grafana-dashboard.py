@@ -74,9 +74,9 @@ panels=[
  P("stat","Cambio automático",16,25,4,7,[T('ytgate_auto_switch_enabled','',True)],
    options={"reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":False},"colorMode":"background","graphMode":"none","textMode":"value"},
    fieldConfig={"defaults":{"mappings":[{"type":"value","options":{"0":{"text":"Apagado","color":"gray"},"1":{"text":"Activado","color":"green"}}}]},"overrides":[]}),
- P("stat","Sesión Proton",20,25,4,7,[T('ytgate_proton_logged_in','',True)],
+ P("stat","AdGuard DNS",20,25,4,7,[T('ytgate_adguard_sync_success','',True)],
    options={"reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":False},"colorMode":"background","graphMode":"none","textMode":"value"},
-   fieldConfig={"defaults":{"mappings":[{"type":"value","options":{"0":{"text":"Sin sesión","color":"orange"},"1":{"text":"Iniciada","color":"green"}}}]},"overrides":[]}),
+   fieldConfig={"defaults":{"mappings":[{"type":"value","options":{"0":{"text":"Error","color":"orange"},"1":{"text":"Sincronizado","color":"green"}}}]},"overrides":[]}),
 ]
 panels += [
  {"id":100,"type":"row","title":"Relays SNI","collapsed":False,"gridPos":{"x":0,"y":32,"w":24,"h":1},"panels":[]},

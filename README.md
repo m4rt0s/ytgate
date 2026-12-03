@@ -11,7 +11,7 @@ them out through the best path available, in this order:
 | Order | Path | When |
 |---|---|---|
 | 1 | **SNI relay** of a Smart DNS service | a relay is healthy, in the right country and without CAPTCHA |
-| 2 | **WireGuard VPN** in userspace (Proton VPN or NordVPN) | no relay is usable; the VPN waits in reserve otherwise |
+| 2 | **WireGuard VPN** in userspace (NordVPN) | no relay is usable; the VPN waits in reserve otherwise |
 | 3 | **Direct** | the VPN is down too, so YouTube never stops |
 
 ## Features
@@ -30,15 +30,15 @@ them out through the best path available, in this order:
   the IP that fetched the page. YTGate moves to a clearly faster relay only
   while nobody is watching, and leaves a relay at once if it fails.
 - **VPN in reserve.** The tunnel stays down while a relay works and connects
-  by itself when none is left. Proton VPN uses its SRP login and generates its
-  own key. NordVPN uses an access token that returns the NordLynx key.
-  Servers that are physically in another country (Proton Smart Routing, Nord
-  virtual locations) are hidden.
+  by itself when none is left. NordVPN uses an access token that returns the
+  NordLynx key. Servers that are physically in another country (virtual
+  locations) are hidden.
 - **No privileges.** WireGuard runs in userspace (`wireguard-go` with
   netstack), so there is no `NET_ADMIN`, no `/dev/net/tun` and no iptables.
   The image is built `FROM scratch` and runs as user 65534.
-- **Web UI on port 80** with four tabs: Ahora, Relays, VPN and Estadísticas,
-  the last one with 14 days of history. Port 80 also serves a JSON API and
+- **Web UI on port 80** with six tabs: Ahora, Relays, VPN, Servidor DNS
+  (keeps an AdGuard DNS server pointed at the active relay, for devices away
+  from home), Estadísticas (14 days of history) and Ajustes (exit order). Port 80 also serves a JSON API and
   Prometheus metrics at `/metrics` (prefix `ytgate_`). The UI is in Spanish.
 
 ## DNS rewrites
@@ -114,8 +114,7 @@ All settings are optional environment variables. See
 | `DIRECT_DNS` | `1.1.1.1:53` | Resolver for the direct path; never the DNS that rewrites YouTube |
 | `TUNNEL_DNS` | `1.1.1.1:53` | Resolver inside the VPN tunnel |
 | `ALLOWED_DOMAINS` | the seven above | Names proxied |
-| `WG_PRIVATE_KEY` | — | Manual WireGuard key for Proton if its login is blocked |
-| `DATA_DIR` | `/data` | Sessions, keys and settings |
+| `DATA_DIR` | `/data` | Token, keys and settings |
 
 ## Development
 
@@ -133,8 +132,8 @@ without emulation. Images are published on every push to `main` (`latest`,
 
 ## Notes
 
-- YTGate talks to Proton's and NordVPN's APIs the way their own clients do.
-  Use it with your own accounts and within the providers' terms.
+- YTGate talks to NordVPN's API the way its own clients do. Use it with your
+  own account and within NordVPN's terms.
 - `deploy/grafana-dashboard.py` prints a Grafana dashboard for the metrics
   (`GRAFANA_DS_UID`, `YTGATE_URL`).
 

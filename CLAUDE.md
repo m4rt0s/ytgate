@@ -13,7 +13,7 @@ YTGate's IP. One Go binary then:
 - proxies TLS on `:443` by SNI (it never decrypts) and HTTP on `:80` by `Host`;
 - sends each connection out through an **SNI relay** (front-ends of a Smart
   DNS service that forward YouTube's TLS from the target country), a
-  **WireGuard VPN** (Proton VPN or NordVPN, userspace `wireguard-go` +
+  **WireGuard VPN** (NordVPN, userspace `wireguard-go` +
   netstack: no `NET_ADMIN`, no `/dev/net/tun`, no iptables), or **directly**;
 - serves the web UI, a JSON/SSE API and Prometheus `/metrics` on port 80 for
   any `Host` that is not a YouTube domain (optionally also on `LISTEN_WEB`).
@@ -25,14 +25,16 @@ directly (and the UI says so in orange).
 
 | Path | What |
 |---|---|
-| `cmd/ytgate` | `main` and the `app` wiring: connect/restore, providers, priority and failover (`priority.go`), standby (`standby.go`), automatic server switch (`autoswitch.go`), per-connection egress (`egress.go`), loops (`loops.go`) |
-| `cmd/webdemo` | the web UI with fake data, no network: `go run ./cmd/webdemo -addr 127.0.0.1:8099 -relays` |
+| `cmd/ytgate` | `main` and the `app` wiring: connect/restore, NordVPN token and lists (`nordvpn.go`), exit priority (`priority.go`), standby (`standby.go`), automatic server switch (`autoswitch.go`), per-connection egress (`egress.go`), DNS server sync wiring (`dnsserver.go`), loops (`loops.go`) |
+| `cmd/webdemo` | the web UI with fake data, no network: `go run ./cmd/webdemo -addr 127.0.0.1:8099 -relays` (`-nokey` starts without a NordVPN token) |
 | `internal/proxy` | SNI/Host proxy, connection tracking, handoff of non-YouTube HTTP to the web server |
 | `internal/sni` | ClientHello parsing and the allowed-domain match |
 | `internal/router` | VPN state machine: connected / connecting / fallback (tunnel down → direct) / disconnected / standby (relay carries YouTube) |
 | `internal/tunnel` | userspace WireGuard tunnel |
 | `internal/relay` | relay pool: DoH discovery, TLS health checks, speed/country/CAPTCHA measurement, single active relay |
-| `internal/proton`, `internal/nordvpn` | provider APIs (Proton SRP login + certificates; Nord access token → NordLynx key), server lists and loads |
+| `internal/nordvpn` | NordVPN API: access token → NordLynx key, WireGuard server list and loads |
+| `internal/serverlist` | the server list type and `Fastest` (lowest load, never a virtual location) |
+| `internal/adguard` | keeps the active relay in an AdGuard DNS server's user rules (block between `! ytgate:begin` and `! ytgate:end`) for devices away from home |
 | `internal/geo` | exit check: Cloudflare `/cdn-cgi/trace` + YouTube's `INNERTUBE_CONTEXT_GL` |
 | `internal/stats` | traffic per path/client, 14-day history (`stats.json`) |
 | `internal/store` | JSON files in `DATA_DIR` (0600 in a 0700 dir) |
@@ -42,14 +44,10 @@ directly (and the UI says so in orange).
 
 ## Behaviour worth knowing before changing code
 
-- **Exit priority** (`priority.json`, Settings tab, drag to reorder): an order
-  of `relay`, `nordvpn`, `proton`; going out directly is always last.
-  Whatever ranks above the relay is used before it (and never rests). The
-  provider in use is the first one with credentials; a tunnel down for 2 min
-  fails over to the next provider (fastest server of the same country); the
-  preferred one comes back when the VPN goes to standby or, while a backup is
-  in use, every 30 min when nobody is watching. Pure decision:
-  `decideProvider`.
+- **Exit priority** (`priority.json`, Settings tab, drag to reorder): `relay`
+  and `nordvpn` in some order; going out directly is always last. With NordVPN
+  above the relay, a connected tunnel carries YouTube and never rests. Older
+  files that list `proton` load without it.
 - **Standby**: with a relay usable for 1 min the tunnel goes down
   (`router.Standby`) without changing `desired.json`; with no usable relay it
   reconnects to the last server. "Keep the VPN connected" (`keepvpn.json`)
@@ -63,14 +61,20 @@ directly (and the UI says so in orange).
   `www.youtube-nocookie.com`, `*.googlevideo.com`, port 443). Thumbnails and
   avatars (`ytimg.com`, `ggpht.com`) leave directly while a relay is active;
   everything else uses the VPN route.
-- **Smart Routing / virtual locations** (servers announced in one country but
+- **Virtual locations** (servers announced in one country but
   physically in another) are hidden and never picked: YouTube places you in
   the physical country.
 - YouTube answers region `US` for countries without a local version (e.g.
   Albania); the UI then shows the Cloudflare country.
-- Proton rejects old `x-pm-appversion` values (code 5003); YTGate uses
-  `linux-vpn-gtk@<latest stable GitHub tag>`, refreshed automatically. Proton
-  uses `UK`, not `GB`.
+- **DNS server sync** (Servidor DNS tab, `dnsserver.json` with the API key):
+  YTGate rewrites, in one AdGuard DNS server, the names the relays forward to
+  the active relay; with no usable relay the block is empty and devices leave
+  directly. It reads the rules right before writing, writes only on change,
+  re-checks every 5 min and does not empty the block during the first 2 min
+  after a start. The syncer runs on its own goroutine and never takes
+  `app.mu`.
+- Proton VPN was removed; leftover `session.json`, `keys.json`,
+  `manualkey.json` and `provider.json` in `DATA_DIR` are ignored.
 
 ## Concurrency rules (a real deadlock was caught here)
 
@@ -78,9 +82,9 @@ directly (and the UI says so in orange).
   `router.Connect`, and the router calls `onSwitch` (`egress.vpnSwitched`)
   synchronously. Anything reachable from `onSwitch` or `egress.Route` must not
   take `app.mu`: that is why `PreferVPN` reads an `atomic.Bool`
-  (`vpnFirst`, refreshed by `syncVPNFirstLocked` whenever the priority or the
-  provider changes). `TestConnectWhileRelayActiveDoesNotDeadlock` guards it.
-- `router.Tick`, `standbyTick`, `providerTick` and `autoSwitchTick` only run
+  (`vpnFirst`, refreshed by `syncVPNFirstLocked` whenever the priority
+  changes). `TestConnectWhileRelayActiveDoesNotDeadlock` guards it.
+- `router.Tick`, `standbyTick` and `autoSwitchTick` only run
   from `tickLoop`, so they never overlap.
 
 ## Development

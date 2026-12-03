@@ -2,7 +2,7 @@
 
 Runs [YTGate](https://github.com/m4rt0s/ytgate) on Kubernetes. YTGate sends
 YouTube for a whole LAN out through another country: through SNI relays of a
-Smart DNS service first, with a WireGuard VPN (Proton VPN or NordVPN) in
+Smart DNS service first, with a WireGuard VPN (NordVPN) in
 reserve.
 
 ```bash
