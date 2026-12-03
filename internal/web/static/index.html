@@ -126,7 +126,7 @@
     </section>
   </div>
 
-  <div role="tabpanel" id="panel-vpn" class="panel panel-split panel-vpn" aria-labelledby="tab-vpn" hidden>
+  <div role="tabpanel" id="panel-vpn" class="panel panel-vpn" aria-labelledby="tab-vpn" hidden>
   <section id="account" class="account" data-mode="loading" aria-labelledby="h-nord">
     <div id="nord-signin" class="signin" hidden>
       <div class="signin-text">
@@ -144,13 +144,12 @@
       </form>
     </div>
 
-    <div id="nord-session" class="session" hidden>
-      <p class="session-who">Cuenta de NordVPN conectada con token</p>
-      <button type="button" id="nord-logout" class="link-btn">Quitar token</button>
-    </div>
   </section>
   <section id="place" class="place" aria-labelledby="h-place">
-    <h2 id="h-place">VPN de respaldo: NordVPN</h2>
+    <div class="place-head">
+      <h2 id="h-place">VPN de respaldo</h2>
+      <p id="nord-session" class="place-sub" hidden>NordVPN, cuenta conectada con token · <button type="button" id="nord-logout" class="link-btn">Quitar token</button></p>
+    </div>
     <div class="vpn-row">
       <p id="vpn-status" class="vpn-status">—</p>
       <button type="button" id="vpn-toggle" class="btn btn-line" hidden></button>

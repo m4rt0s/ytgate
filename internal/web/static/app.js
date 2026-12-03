@@ -998,7 +998,8 @@ function showFormError(form, err) {
 
 function renderAccount(s) {
   const n = s.nord || {};
-  $('account').dataset.mode = n.loggedIn ? 'line' : 'signin';
+  $('account').dataset.mode = 'signin';
+  $('account').hidden = !!n.loggedIn;
   $('nord-signin').hidden = !!n.loggedIn;
   $('nord-session').hidden = !n.loggedIn;
   $('nord-error').hidden = !n.error;

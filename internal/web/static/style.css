@@ -442,8 +442,13 @@ abbr[title] { text-decoration: none; }
   }
 }
 
-.panel-vpn .account[data-mode="signin"] { grid-column: 1 / -1; order: -1; }
-.panel-vpn .account[data-mode="line"], .panel-vpn .account[data-mode="loading"] { order: 99; }
+/* VPN tab: one column, the token card or the servers. */
+.panel-vpn { display: grid; gap: 24px; max-width: 46rem; }
+@media (min-width: 960px) { .panel-vpn { padding-block: 36px 64px; } }
+.place-head { display: grid; gap: 2px; }
+.place-head h2 { margin-bottom: 0; }
+.place-sub { color: var(--ink-2); font-size: 0.9375rem; }
+.place-sub .link-btn { padding-block: 0; }
 
 /* Other tabs: the hero shrinks to its status line and headline. */
 body:not([data-tab="ahora"]) .hero-grid { padding-block: 14px 16px; }
@@ -726,7 +731,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .session { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .session-who strong { color: var(--ink); }
 .account[data-mode="line"] .manual { flex: 1 1 320px; }
-.panel-vpn .account[data-mode="line"] { display: grid; align-content: start; gap: 12px; padding-top: 0; border-top: 0; }
+
 
 .alert {
   padding: 10px 14px;
@@ -1009,14 +1014,13 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
   padding: 12px 0 16px;
   border-bottom: 1px solid var(--line);
 }
-.vpn-status { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.vpn-status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); flex: none; }
+/* One run of text, so the time wraps after the server instead of becoming a column. */
+.vpn-status { flex: 1 1 16rem; font-weight: 600; }
+.vpn-status::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; vertical-align: 1px; border-radius: 50%; background: var(--ink-3); }
 .vpn-status[data-state="connected"]::before { background: var(--vpn); }
 .vpn-status[data-state="connecting"]::before, .vpn-status[data-state="standby"]::before { background: var(--pending); }
 .vpn-status[data-state="fallback"]::before { background: var(--home); }
 .vpn-status .since { font-weight: 400; color: var(--ink-3); }
-
-
 
 /* Picker cards (Servidor DNS tab). */
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
