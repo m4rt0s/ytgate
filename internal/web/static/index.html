@@ -126,6 +126,23 @@
 
   <div role="tabpanel" id="panel-vpn" class="panel panel-split panel-vpn" aria-labelledby="tab-vpn" hidden>
   <section id="account" class="account" data-mode="loading" aria-labelledby="h-account">
+    <div id="prov-pick" class="signin" hidden>
+      <div class="signin-text">
+        <h2 id="h-pick">Elige tu VPN</h2>
+        <p>YouTube sale por la VPN cuando ningún relay funciona. Elige el proveedor del que tienes cuenta; después podrás añadir otro.</p>
+      </div>
+      <div class="pick-grid">
+        <button type="button" class="pick-opt" data-provider="proton">
+          <span class="pick-mark" data-provider="proton" aria-hidden="true">P</span>
+          <span class="pick-text"><span class="pick-name">Proton VPN</span><span class="pick-meta">Con tu usuario y contraseña de Proton</span></span>
+        </button>
+        <button type="button" class="pick-opt" data-provider="nordvpn">
+          <span class="pick-mark" data-provider="nordvpn" aria-hidden="true">N</span>
+          <span class="pick-text"><span class="pick-name">NordVPN</span><span class="pick-meta">Con un token de acceso de Nord Account</span></span>
+        </button>
+      </div>
+    </div>
+
     <div id="signin" class="signin" hidden>
       <div class="signin-text">
         <h2 id="h-account">Inicia sesión en Proton</h2>
@@ -197,9 +214,13 @@
         <p class="form-error" role="alert" hidden></p>
       </form>
     </details>
+    <button type="button" id="prov-back" class="link-btn prov-back" hidden></button>
   </section>
-  <section class="place" aria-labelledby="h-place">
-    <h2 id="h-place">VPN de respaldo</h2>
+  <section id="place" class="place" aria-labelledby="h-place">
+    <div class="place-head">
+      <h2 id="h-place">VPN de respaldo</h2>
+      <button type="button" id="prov-add" class="link-btn" hidden>Añadir otro proveedor</button>
+    </div>
     <div class="provider" role="radiogroup" aria-label="Ver la cuenta y los servidores de">
       <button type="button" role="radio" class="provider-opt" data-provider="proton" aria-checked="false">Proton VPN<span class="prov-tag" hidden></span></button>
       <button type="button" role="radio" class="provider-opt" data-provider="nordvpn" aria-checked="false">NordVPN<span class="prov-tag" hidden></span></button>

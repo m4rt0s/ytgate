@@ -41,6 +41,7 @@ type demo struct {
 	relays   bool // -relays: YouTube through a relay, VPN in reserve
 	provider string
 	priority []string
+	nord     bool // NordVPN token saved
 }
 
 func main() {
@@ -85,13 +86,23 @@ func main() {
 			d.mu.Unlock()
 			return nil
 		},
-		NordLogin:  func(string) error { return nil },
-		NordLogout: func() error { return nil },
-		State:      d.State,
-		Snapshot:   d.Snapshot,
-		Days:       d.Days,
-		Servers:    func() proton.ServerList { return d.list },
-		Connect:    d.Connect,
+		NordLogin: func(string) error {
+			d.mu.Lock()
+			d.nord = true
+			d.mu.Unlock()
+			return nil
+		},
+		NordLogout: func() error {
+			d.mu.Lock()
+			d.nord = false
+			d.mu.Unlock()
+			return nil
+		},
+		State:    d.State,
+		Snapshot: d.Snapshot,
+		Days:     d.Days,
+		Servers:  func() proton.ServerList { return d.list },
+		Connect:  d.Connect,
 		Disconnect: func() error {
 			d.set("disconnected")
 			return nil
@@ -219,9 +230,13 @@ func (d *demo) State() web.State {
 		st.Account.Username = "demo"
 	}
 	st.Server = web.Server{Name: d.server.Name, Country: d.server.Country, City: d.server.City}
+	st.Nord.LoggedIn = d.nord
 	st.Provider = d.provider
 	if st.Provider == "" {
 		st.Provider = "proton"
+		if d.nord && !d.loggedIn && d.keySrc != "manual" {
+			st.Provider = "nordvpn"
+		}
 	}
 	st.Priority = d.priority
 	if len(st.Priority) == 0 {

@@ -1045,6 +1045,49 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
   .provider-opt:not([aria-checked="true"]):hover { color: var(--ink); }
 }
 
+.place-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.place-head h2 { margin-bottom: 4px; }
+.prov-back { justify-self: start; }
+
+/* Provider picker: shown until a VPN provider has credentials. */
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.pick-opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.pick-opt:active { background: var(--bg-2); }
+@media (hover: hover) and (pointer: fine) {
+  .pick-opt:hover { border-color: var(--vpn); }
+}
+.pick-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 750;
+  font-size: 1.25rem;
+}
+.pick-mark[data-provider="proton"] { background: #6d4aff; }
+.pick-mark[data-provider="nordvpn"] { background: #3e5fff; }
+.pick-text { display: grid; gap: 2px; }
+.pick-name { font-weight: 700; }
+.pick-meta { font-size: 0.875rem; color: var(--ink-2); }
+
 .prov-tag {
   margin-left: 6px;
   font-size: 0.6875rem;
