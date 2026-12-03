@@ -50,7 +50,7 @@ function buildNameMap() {
   }
 }
 
-// ISO code for a Proton code ("UK") or an English name; '' when unknown.
+// ISO code for a code ("UK" counts as "GB") or an English name; '' when unknown.
 function iso(c) {
   if (!c) return '';
   if (/^[A-Z]{2}$/.test(c)) return c === 'UK' ? 'GB' : c;
@@ -167,7 +167,6 @@ async function post(path, body = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || 'No se ha podido completar la acción.');
-    err.need2fa = !!data.need2fa;
     throw err;
   }
   return data;
@@ -227,22 +226,15 @@ function relayCountry(s, r) {
 
 const activeRelay = (s) => (s.relays && s.relays.active ? s.relays.list.find((r) => r.addr === s.relays.active) : null);
 
-const PROVIDER = { proton: 'Proton', nordvpn: 'NordVPN' };
-
-// Exit priority: a provider ranked above the relay carries YouTube while its
+// Exit priority: NordVPN ranked above the relay carries YouTube while its
 // tunnel is connected, even if a relay works.
 const rank = (s, step) => (s.priority || []).indexOf(step);
-const vpnAboveRelay = (s) => rank(s, s.provider) >= 0 && rank(s, s.provider) < rank(s, 'relay');
+const vpnAboveRelay = (s) => rank(s, 'nordvpn') >= 0 && rank(s, 'nordvpn') < rank(s, 'relay');
+const hasKey = (s) => !!(s.nord && s.nord.loggedIn);
 const relayCarries = (s) => !!activeRelay(s) && !(vpnAboveRelay(s) && s.state === 'connected');
 const VPN_STATE = { connected: 'conectada', connecting: 'conectando', fallback: 'caída', disconnected: 'desconectada', standby: 'en reserva' };
 
-function describe(s) {
-  const d = describeExit(s);
-  if (s.preferred && s.provider !== s.preferred && !d.note && s.state !== 'disconnected' && !relayCarries(s)) {
-    d.note = `Usando ${PROVIDER[s.provider]} de respaldo: ${PROVIDER[s.preferred]} va primero en el orden de salida.`;
-  }
-  return d;
-}
+const describe = (s) => describeExit(s);
 
 function describeExit(s) {
   const r = relayCarries(s) && activeRelay(s);
@@ -326,7 +318,6 @@ function renderState(s) {
   renderFacts(s);
 
   renderActions(s);
-  renderProviders(s);
   renderVPNRow(s);
   renderAccount(s);
   renderAutoSwitch(s);
@@ -356,13 +347,12 @@ function renderFacts(s) {
     fact('server', 'Relay', r.addr);
     fact('ip', 'Latencia', r.latencyMs ? `${Math.round(r.latencyMs)} ms` : 'midiendo…');
     fact('geo', 'Velocidad medida', r.speed ? bits(r.speed) : 'midiendo…');
-    const prov = PROVIDER[s.provider] || '';
-    const vpn = s.server.name ? `${prov} ${s.server.name}, ${VPN_STATE[st] || st}`.trim() : `${prov} ${VPN_STATE[st] || st}`.trim();
+    const vpn = s.server.name ? `NordVPN ${s.server.name}, ${VPN_STATE[st] || st}` : `NordVPN ${VPN_STATE[st] || st}`;
     fact('hs', 'VPN de respaldo', vpn);
     return;
   }
   const showServer = st !== 'disconnected' && s.server.name;
-  fact('server', 'Servidor', showServer ? `${PROVIDER[s.provider] || ''} ${serverLabel(s.server)}`.trim() : null);
+  fact('server', 'Servidor', showServer ? `NordVPN ${serverLabel(s.server)}` : null);
   fact('ip', 'IP de salida', s.exit.ip || 'comprobando…');
   fact('geo', 'País según Cloudflare', s.exit.geoCountry ? countryName(s.exit.geoCountry) : 'comprobando…');
   const hs = when(s.lastHandshake);
@@ -394,16 +384,9 @@ function renderVPNRow(s) {
   const status = $('vpn-status');
   status.dataset.state = st;
   const since = when(s.since);
-  for (const b of document.querySelectorAll('.provider-opt')) {
-    b.setAttribute('aria-checked', String(b.dataset.provider === viewed()));
-    const tag = b.querySelector('.prov-tag');
-    const inUse = b.dataset.provider === s.provider;
-    tag.hidden = !inUse;
-    setText(tag, inUse ? 'en uso' : '');
-  }
-  const prov = PROVIDER[s.provider] || 'VPN';
+  $('place').hidden = !hasKey(s);
   status.replaceChildren(
-    s.server.name ? `${prov} ${s.server.name}, ${VPN_STATE[st] || st}` : `${prov} ${VPN_STATE[st] || st}`,
+    s.server.name ? `NordVPN ${s.server.name}, ${VPN_STATE[st] || st}` : `NordVPN ${VPN_STATE[st] || st}`,
     el('span', 'since', since ? ` · desde ${ago(since)}` : ''));
   const t = $('vpn-toggle');
   if (st === 'disconnected') setButton(t, 'btn-go', 'Conectar', 'connect');
@@ -573,22 +556,6 @@ $('auto-switch').addEventListener('change', async (e) => {
 // ---------- Countries and servers ----------
 
 let groups = [];
-// VPN providers the tab can set up, and whether each has credentials.
-const PROVIDERS = ['proton', 'nordvpn'];
-const hasCreds = (s, p) => p === 'nordvpn'
-  ? !!(s.nord && s.nord.loggedIn)
-  : s.account.loggedIn || (s.provider === 'proton' && s.keySource === 'manual');
-const configured = (s) => PROVIDERS.filter((p) => hasCreds(s, p));
-
-// Provider whose account and servers the VPN tab shows. Without a choice it
-// is the one in use, or else the first set up; '' (none set up) shows the
-// provider picker.
-let viewProv = '';
-const viewed = () => {
-  if (viewProv) return viewProv;
-  const conf = current ? configured(current) : [];
-  return conf.includes(current?.provider) ? current.provider : conf[0] || '';
-};
 let selected = '';
 let userPicked = false;
 let showAll = false;
@@ -598,10 +565,7 @@ const findGroup = (c) => groups.find((g) => g.country === c) || groups.find((g) 
 
 async function loadServers() {
   let data;
-  const prov = viewed();
-  if (!prov) return; // nothing set up yet: the picker shows instead
-  try { data = await (await fetch(`api/servers?provider=${encodeURIComponent(prov)}`)).json(); } catch { return; }
-  if (prov !== viewed()) return; // the viewer switched provider meanwhile
+  try { data = await (await fetch('api/servers')).json(); } catch { return; }
   if (!Array.isArray(data)) return;
   for (const g of data) g.servers = uniqueServers(g.servers || []);
   groups = data.sort((a, b) => collator.compare(countryName(a.country), countryName(b.country)));
@@ -638,8 +602,6 @@ function selectCountry(country, byUser) {
 }
 
 const FEATURES = [
-  ['streaming', 'i-stream', 'Streaming'],
-  ['secureCore', 'i-secure', 'Secure Core'],
   ['p2p', 'i-p2p', 'P2P'],
 ];
 
@@ -669,14 +631,10 @@ function el(tag, cls, text) {
   return e;
 }
 
-// Secure Core servers ("CH-US#3": entry in Switzerland, Iceland or Sweden)
-// hop through a second country: slower, so they go after the regular ones
-// when the load does not decide.
-const isSecureCore = (s) => s.secureCore || /^(CH|IS|SE)-[A-Z]{2}#/.test(s.name);
 const byLoad = (a, b) => {
   const la = a.load < 0 ? 1e9 : a.load;
   const lb = b.load < 0 ? 1e9 : b.load;
-  return la - lb || isSecureCore(a) - isSecureCore(b) || collator.compare(a.name, b.name);
+  return la - lb || collator.compare(a.name, b.name);
 };
 
 // The lists can repeat a server name (one entry per entry IP); show it once.
@@ -689,7 +647,7 @@ function renderServers() {
   const g = findGroup(selected);
   const all = g ? [...g.servers].sort(byLoad) : [];
   const known = all.some((s) => s.load >= 0);
-  const curName = current && current.state !== 'disconnected' && viewed() === current.provider ? current.server.name : '';
+  const curName = current && current.state !== 'disconnected' ? current.server.name : '';
   let shown = showAll ? all : all.slice(0, VISIBLE);
   const cur = all.find((s) => s.name === curName);
   if (cur && !shown.includes(cur)) shown = [cur, ...shown.slice(0, VISIBLE - 1)];
@@ -733,7 +691,7 @@ function renderServers() {
     tail.append(el('span', 'srv-badge', 'En uso'), svgIcon('i-go'));
     btn.append(tail);
 
-    btn.addEventListener('click', () => connectTo({ server: s.name, provider: viewed() }, btn, `Conectando con ${PROVIDER[viewed()]} ${s.name}…`, g.country));
+    btn.addEventListener('click', () => connectTo({ server: s.name }, btn, `Conectando con NordVPN ${s.name}…`, g.country));
     li.append(btn);
     return li;
   });
@@ -757,7 +715,7 @@ function renderServers() {
 }
 
 function markCurrentServer() {
-  const name = current && current.state !== 'disconnected' && viewed() === current.provider ? current.server.name : '';
+  const name = current && current.state !== 'disconnected' ? current.server.name : '';
   for (const li of $('server-list').children) {
     const on = li.dataset.name === name;
     li.classList.toggle('is-current', on);
@@ -773,8 +731,8 @@ $('more-servers').addEventListener('click', () => { showAll = !showAll; renderSe
 $('fastest').addEventListener('click', (e) => {
   const g = findGroup(selected);
   if (!g) return;
-  connectTo({ country: g.country, provider: viewed() }, e.currentTarget,
-    `Conectando con el servidor más rápido de ${PROVIDER[viewed()]} en ${countryName(g.country)}…`, g.country);
+  connectTo({ country: g.country }, e.currentTarget,
+    `Conectando con el servidor más rápido de NordVPN en ${countryName(g.country)}…`, g.country);
 });
 
 // ---------- Country dialog ----------
@@ -935,7 +893,7 @@ function serverCountry(name) {
   return '';
 }
 
-// Each byServer key is a Proton server, "direct" or "relay:<ip>".
+// Each byServer key is a VPN server, "direct" or "relay:<ip>".
 const exitOf = (name) => (name === 'direct' ? 'home' : name.startsWith('relay:') ? 'relay' : 'vpn');
 
 function byExit(day) {
@@ -1032,161 +990,19 @@ async function loadStats() {
 
 // ---------- Account ----------
 
-let need2fa = false;
-
 function showFormError(form, err) {
   const p = form.querySelector('.form-error');
   p.textContent = err ? err.message : '';
   p.hidden = !err;
 }
 
-// Providers: none set up shows a picker; one set up shows only that one and a
-// link to add the other; both show the switch. Viewing a provider without
-// credentials shows only its sign-in, with a way back.
-function renderProviders(s) {
-  const conf = configured(s);
-  const v = viewed();
-  const setup = !!v && conf.includes(v);
-  $('prov-pick').hidden = !!v;
-  $('place').hidden = !setup;
-  document.querySelector('.provider').hidden = conf.length < 2;
-  $('prov-add').hidden = conf.length !== 1;
-  const back = $('prov-back');
-  back.hidden = !v || setup;
-  setText(back, conf.length ? `Cancelar y volver a ${PROVIDER[conf[0]]}` : 'Elegir otro proveedor');
-}
-
-function showProvider(p) {
-  viewProv = p;
-  userPicked = false;
-  if (current) { renderProviders(current); renderVPNRow(current); renderAccount(current); }
-  loadServers();
-}
-
-for (const b of document.querySelectorAll('.pick-opt')) {
-  b.addEventListener('click', () => {
-    showProvider(b.dataset.provider);
-    const first = b.dataset.provider === 'nordvpn' ? $('nord-token') : $('login-user');
-    first.focus();
-  });
-}
-$('prov-back').addEventListener('click', () => showProvider(''));
-$('prov-add').addEventListener('click', () => {
-  const rest = PROVIDERS.filter((p) => !hasCreds(current, p));
-  showProvider(rest[0] || '');
-  (rest[0] === 'nordvpn' ? $('nord-token') : $('login-user')).focus();
-});
-
 function renderAccount(s) {
-  const box = $('account');
-  if (!viewed()) {
-    box.dataset.mode = 'signin';
-    for (const id of ['signin', 'session', 'nord-signin', 'nord-session', 'nord-error', 'manual']) $(id).hidden = true;
-    setText($('key-source'), '');
-    $('key-source').dataset.source = 'none';
-    return;
-  }
-  const nord = viewed() === 'nordvpn';
   const n = s.nord || {};
-  $('nord-signin').hidden = !nord || n.loggedIn;
-  $('nord-session').hidden = !nord || !n.loggedIn;
-  $('nord-error').hidden = !nord || !n.error;
+  $('account').dataset.mode = n.loggedIn ? 'line' : 'signin';
+  $('nord-signin').hidden = !!n.loggedIn;
+  $('nord-session').hidden = !n.loggedIn;
+  $('nord-error').hidden = !n.error;
   setText($('nord-error'), n.error || '');
-  $('manual').hidden = nord;
-  if (nord) {
-    $('account').dataset.mode = n.loggedIn ? 'line' : 'signin';
-    $('signin').hidden = true;
-    $('session').hidden = true;
-    setText($('key-source'), n.loggedIn ? 'Clave WireGuard: NordLynx de tu cuenta' : '');
-    $('key-source').dataset.source = n.loggedIn ? 'nordvpn' : 'none';
-    return;
-  }
-  const a = s.account;
-  if (a.loggedIn) need2fa = false;
-  box.dataset.mode = a.loggedIn ? 'line' : 'signin';
-  $('signin').hidden = a.loggedIn;
-  $('session').hidden = !a.loggedIn;
-  setText($('username'), a.username);
-  $('login').hidden = a.loggedIn || need2fa;
-  $('twofa').hidden = a.loggedIn || !need2fa;
-  for (const id of ['account-error', 'session-error']) {
-    const show = !!a.error && (id === 'session-error') === a.loggedIn;
-    $(id).hidden = !show;
-    setText($(id), show ? a.error : '');
-  }
-  const src = { proton: 'de Proton', manual: 'manual' };
-  const ks = $('key-source');
-  const key = s.provider === 'proton' ? s.keySource : a.loggedIn ? 'proton' : '';
-  setText(ks, `Clave WireGuard: ${src[key] || (s.provider === 'proton' ? 'ninguna' : 'la de Proton al usarla')}`);
-  ks.dataset.source = key || 'none';
-}
-
-$('login').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const user = $('login-user').value.trim();
-  const pass = $('login-pass');
-  const password = pass.value;
-  pass.value = ''; // never keep the password around
-  showFormError(form, null);
-  run(form.querySelector('button[type=submit]'), async () => {
-    await post('api/login', { username: user, password });
-    toast('Sesión iniciada.');
-    await refreshState();
-    loadServers();
-  }, (err) => {
-    if (err.need2fa) {
-      need2fa = true;
-      $('login').hidden = true;
-      $('twofa').hidden = false;
-      $('twofa-code').focus();
-      return;
-    }
-    showFormError(form, err);
-    pass.focus();
-  });
-});
-
-$('twofa').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const code = $('twofa-code');
-  showFormError(form, null);
-  run(form.querySelector('button[type=submit]'), async () => {
-    await post('api/2fa', { code: code.value });
-    code.value = '';
-    need2fa = false;
-    toast('Sesión iniciada.');
-    await refreshState();
-    loadServers();
-  }, (err) => showFormError(form, err));
-});
-
-$('twofa-back').addEventListener('click', () => {
-  need2fa = false;
-  $('twofa-code').value = '';
-  showFormError($('twofa'), null);
-  $('twofa').hidden = true;
-  $('login').hidden = false;
-  $('login-pass').focus();
-});
-
-$('logout').addEventListener('click', (e) => {
-  run(e.currentTarget, async () => {
-    await post('api/logout');
-    toast('Sesión cerrada.');
-    viewProv = '';
-    await refreshState();
-    loadServers();
-  });
-});
-
-// The provider switch only chooses what the VPN tab shows; which provider
-// carries traffic follows the exit priority in Settings.
-for (const b of document.querySelectorAll('.provider-opt')) {
-  b.addEventListener('click', () => {
-    if (b.dataset.provider !== viewed()) showProvider(b.dataset.provider);
-  });
 }
 
 $('nord-form').addEventListener('submit', (e) => {
@@ -1208,26 +1024,9 @@ $('nord-logout').addEventListener('click', (e) => {
   run(e.currentTarget, async () => {
     await post('api/nord/logout');
     toast('Token de NordVPN quitado.');
-    viewProv = '';
     await refreshState();
     loadServers();
   });
-});
-
-$('manual-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const key = $('manual-key');
-  const privateKey = key.value;
-  key.value = '';
-  showFormError(form, null);
-  run(form.querySelector('button'), async () => {
-    await post('api/manual-key', { privateKey });
-    toast('Clave manual guardada.');
-    $('manual').open = false;
-    await refreshState();
-    loadServers();
-  }, (err) => showFormError(form, err));
 });
 
 // ---------- DNS server for devices away from home ----------
@@ -1336,7 +1135,7 @@ $('dns-off').addEventListener('click', (e) => {
 
 // ---------- Settings: exit priority ----------
 
-const STEP = { relay: 'Relay SNI', nordvpn: 'NordVPN', proton: 'Proton VPN' };
+const STEP = { relay: 'Relay SNI', nordvpn: 'NordVPN' };
 let prioOrder = []; // order as shown
 let prioDrag = null;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1344,7 +1143,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Which step carries YouTube now ('' = directly from home).
 function carrying(s) {
   if (relayCarries(s)) return 'relay';
-  return s.state === 'connected' ? s.provider : '';
+  return s.state === 'connected' ? 'nordvpn' : '';
 }
 
 function stepInfo(step, s) {
@@ -1356,8 +1155,7 @@ function stepInfo(step, s) {
     const ok = rs.list.filter((r) => r.usable).length;
     return { meta: `${ok} de ${rs.list.length} funcionando`, off: !ok, using };
   }
-  if (!hasCreds(s, step)) return { meta: step === 'nordvpn' ? 'Sin token: se salta' : 'Sin sesión: se salta', off: true };
-  if (s.provider !== step) return { meta: 'Lista, de respaldo' };
+  if (!hasKey(s)) return { meta: 'Sin token: se salta', off: true };
   const srv = s.server.name ? `${s.server.name}, ` : '';
   return { meta: `${srv}${VPN_STATE[s.state] || s.state}`, off: s.state === 'fallback', using };
 }
@@ -1396,13 +1194,6 @@ function renderPriority(s) {
     list.replaceChildren(...order.map(prioItem));
   }
   updatePrioRows(s);
-  const sw = s.providerSwitch;
-  const p = $('prio-switch');
-  p.hidden = !sw;
-  if (sw) {
-    const at = when(sw.at);
-    setText(p, `Último cambio automático: ${PROVIDER[sw.from] || sw.from} → ${PROVIDER[sw.to] || sw.to} (${sw.reason})${at ? `, ${ago(at)}` : ''}.`);
-  }
 }
 
 function updatePrioRows(s) {
@@ -1571,10 +1362,8 @@ function renderBadges(s) {
   else if (rs.list.length) badge($('tb-relays'), `${usable}/${rs.list.length}`, usable ? 'ok' : 'warn');
   else badge($('tb-relays'), '', '');
 
-  const a = s.account;
-  if (!configured(s).length) badge($('tb-vpn'), 'elige proveedor', 'warn');
-  else if (!hasCreds(s, s.provider)) badge($('tb-vpn'), 'inicia sesión', 'warn');
-  else if (a.error) badge($('tb-vpn'), 'revisar', 'warn');
+  if (!hasKey(s)) badge($('tb-vpn'), 'sin token', 'warn');
+  else if (s.nord.error) badge($('tb-vpn'), 'revisar', 'warn');
   else if (s.state === 'fallback') badge($('tb-vpn'), 'caída', 'warn');
   else if (s.state === 'connected') badge($('tb-vpn'), 'conectada', 'vpn');
   else badge($('tb-vpn'), VPN_STATE[s.state] || '', '');

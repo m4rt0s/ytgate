@@ -92,7 +92,7 @@ func (a *app) standbyTick(now time.Time) {
 		case keepVPN:
 			why = "keep-vpn on"
 		case above:
-			why = "provider ranked above the relay"
+			why = "VPN ranked above the relay"
 		}
 		log.Printf("vpn: %s, reconnecting to %s", why, st.Peer.Name)
 		if err := a.Connect(""); err != nil {

@@ -4,21 +4,21 @@ import (
 	"testing"
 	"time"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 )
 
 func TestDecideAutoSwitch(t *testing.T) {
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
-	srv := func(name string, load int, sr bool) proton.Server {
-		return proton.Server{Name: name, Country: "AL", Load: load, Score: float64(load) / 100, SmartRouting: sr, Available: true}
+	srv := func(name string, load int, sr bool) serverlist.Server {
+		return serverlist.Server{Name: name, Country: "AL", Load: load, Score: float64(load) / 100, SmartRouting: sr, Available: true}
 	}
-	list := func(s ...proton.Server) proton.ServerList { return proton.ServerList{Source: "proton", Servers: s} }
+	list := func(s ...serverlist.Server) serverlist.List { return serverlist.List{Source: "nordvpn", Servers: s} }
 	cur := srv("AL#47", 85, false)
 
 	tests := []struct {
 		name string
-		cur  proton.Server
-		list proton.ServerList
+		cur  serverlist.Server
+		list serverlist.List
 		idle bool
 		last time.Time
 		want string // "" = stay
@@ -34,11 +34,10 @@ func TestDecideAutoSwitch(t *testing.T) {
 		{"smart routing candidate while current is not", cur, list(srv("AL#25", 5, true)), true, time.Time{}, ""},
 		{"cooldown", cur, list(cur, srv("AL#52", 31, false)), true, now.Add(-29*time.Minute - 59*time.Second), ""},
 		{"cooldown over", cur, list(cur, srv("AL#52", 31, false)), true, now.Add(-30 * time.Minute), "AL#52"},
-		{"fallback list", proton.Server{Name: "AL#47", Country: "AL", Load: -1, Available: true},
-			proton.ServerList{Source: "fallback", Servers: []proton.Server{{Name: "AL#47", Country: "AL", Load: -1, Available: true}, {Name: "AL#52", Country: "AL", Load: -1, Available: true}}},
+		{"unknown loads", serverlist.Server{Name: "AL#47", Country: "AL", Load: -1, Available: true},
+			serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{{Name: "AL#47", Country: "AL", Load: -1, Available: true}, {Name: "AL#52", Country: "AL", Load: -1, Available: true}}},
 			true, time.Time{}, ""},
-		{"fallback source even with loads", cur, proton.ServerList{Source: "fallback", Servers: []proton.Server{cur, srv("AL#52", 31, false)}}, true, time.Time{}, ""},
-		{"unknown current load", proton.Server{Name: "AL#47", Country: "AL", Load: -1}, list(srv("AL#52", 31, false)), true, time.Time{}, ""},
+		{"unknown current load", serverlist.Server{Name: "AL#47", Country: "AL", Load: -1}, list(srv("AL#52", 31, false)), true, time.Time{}, ""},
 	}
 
 	for _, tc := range tests {

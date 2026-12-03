@@ -26,7 +26,7 @@ const MTU = 1420
 
 // Peer is the remote WireGuard server.
 type Peer struct {
-	PublicKey string         // base64, as Proton publishes it
+	PublicKey string         // base64, as the provider publishes it
 	Endpoint  netip.AddrPort // zero value: no endpoint (learned from handshakes)
 	Name      string
 }

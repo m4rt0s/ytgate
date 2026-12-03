@@ -741,7 +741,6 @@ th:last-child, td:last-child { padding-right: 0; }
 .form-inline { grid-template-columns: minmax(0, 1fr); align-items: end; }
 @media (min-width: 760px) {
   .form-inline { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-  #twofa.form-inline { grid-template-columns: minmax(0, 18rem) auto auto; justify-content: start; }
 }
 .form-error { grid-column: 1 / -1; color: var(--home); font-weight: 600; font-size: 0.9375rem; }
 
@@ -769,8 +768,6 @@ input::placeholder { color: var(--ink-3); }
   list-style-position: inside;
   touch-action: manipulation;
 }
-.key-source { color: var(--ink-3); font-size: 0.875rem; }
-.account[data-mode="signin"] .key-source:not([data-source="manual"]) { display: none; }
 .manual .form { margin-top: 12px; max-width: 34rem; }
 .manual .btn { justify-self: start; }
 
@@ -1019,37 +1016,9 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
 .vpn-status[data-state="fallback"]::before { background: var(--home); }
 .vpn-status .since { font-weight: 400; color: var(--ink-3); }
 
-/* VPN provider: a two-option segmented control. */
-.provider {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-s);
-  background: var(--bg-2);
-}
-.provider-opt {
-  min-height: 40px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ink-2);
-  font-weight: 650;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color 160ms ease, color 160ms ease;
-}
-.provider-opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 1px rgb(0 0 0 / 0.06); }
-.provider-opt[aria-busy="true"] { opacity: 0.6; cursor: progress; }
-@media (hover: hover) and (pointer: fine) {
-  .provider-opt:not([aria-checked="true"]):hover { color: var(--ink); }
-}
 
-.place-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.place-head h2 { margin-bottom: 4px; }
-.prov-back { justify-self: start; }
 
-/* Provider picker: shown until a VPN provider has credentials. */
+/* Picker cards (Servidor DNS tab). */
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .pick-opt {
   display: flex;
@@ -1082,8 +1051,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
   font-weight: 750;
   font-size: 1.25rem;
 }
-.pick-mark[data-provider="proton"] { background: #6d4aff; }
-.pick-mark[data-provider="nordvpn"] { background: #3e5fff; }
 .pick-text { display: grid; gap: 2px; }
 .pick-name { font-weight: 700; }
 .pick-meta { font-size: 0.875rem; color: var(--ink-2); }
@@ -1123,16 +1090,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
 .dns-status[data-tone="idle"], .dns-note[data-tone="idle"] { background: var(--bg-2); color: var(--ink-2); }
 .dns-note a { color: inherit; }
 
-.prov-tag {
-  margin-left: 6px;
-  font-size: 0.6875rem;
-  font-weight: 650;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--vpn-soft);
-  color: var(--vpn);
-  vertical-align: 1px;
-}
 
 /* ---------- Settings: exit priority ---------- */
 

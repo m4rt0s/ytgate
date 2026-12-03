@@ -1,4 +1,4 @@
-// Command ytgate proxies YouTube for the LAN through Proton VPN
+// Command ytgate proxies YouTube for the LAN through SNI relays or NordVPN
 // (userspace WireGuard) and serves a status page.
 //
 //	ytgate          run (configuration from the environment)
@@ -21,7 +21,6 @@ import (
 
 	"ytgate/internal/config"
 	"ytgate/internal/nordvpn"
-	"ytgate/internal/proton"
 	"ytgate/internal/proxy"
 	"ytgate/internal/relay"
 	"ytgate/internal/router"
@@ -30,9 +29,6 @@ import (
 	"ytgate/internal/tunnel"
 	"ytgate/internal/web"
 )
-
-// tunnelAddr is Proton's tunnel address (tests); see tunnelAddrFor.
-var tunnelAddr = tunnelAddrFor(providerProton)
 
 // version is set at build time (-ldflags "-X main.version=..."); otherwise
 // the VCS revision Go embedded, if any.
@@ -96,7 +92,6 @@ func run() error {
 		stats:       stats.New(time.Now),
 		geoKick:     make(chan struct{}, 1),
 		serversKick: make(chan struct{}, 1),
-		servers:     proton.FallbackServers(),
 	}
 
 	var days []stats.Day
@@ -105,18 +100,9 @@ func run() error {
 	}
 	a.stats.Import(days)
 
-	a.pc = &proton.Client{AppVersion: cfg.AppVersion, Store: st}
-	if err := a.pc.Init(); err != nil {
-		log.Printf("proton init (no session): %v", err)
-	}
-	var sess proton.Session
-	if err := st.Load("session.json", &sess); err == nil && a.pc.LoggedIn() {
-		a.username = sess.Username
-	}
-	a.loadManualKey()
 	a.loadAutoSwitch()
 	a.loadKeepVPN()
-	a.loadProvider()
+	a.loadNord()
 	a.loadPriority()
 	a.nc = &nordvpn.Client{}
 
@@ -128,8 +114,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	a.tunDNS = dns
-	if a.tun, err = tunnel.New(initial, tunnelAddrFor(a.provider), dns); err != nil {
+	if a.tun, err = tunnel.New(initial, tunnelAddr, dns); err != nil {
 		return err
 	}
 	defer func() {
@@ -191,7 +176,6 @@ func run() error {
 	statsDone := make(chan struct{})
 	go a.statsLoop(ctx, statsDone)
 	go a.tickLoop(ctx)
-	go a.certLoop(ctx)
 	go a.serversLoop(ctx)
 	go a.geoLoop(ctx)
 	go a.relayLoop(ctx)
@@ -202,10 +186,10 @@ func run() error {
 	}
 
 	a.mu.Lock()
-	src, _ := a.keyLocked()
+	hasKey := a.nordKey != ""
 	a.mu.Unlock()
-	log.Printf("ytgate: proxy %s/%s (web on %[2]s by Host), extra web listener %q, data %s, key %s, desired %+v, auto switch %v, app version %s, build %s",
-		cfg.ProxyTLS, cfg.ProxyHTTP, cfg.Web, cfg.DataDir, src, a.desired, a.autoSwitch, a.pc.CurrentAppVersion(), buildVersion())
+	log.Printf("ytgate: proxy %s/%s (web on %[2]s by Host), extra web listener %q, data %s, nordvpn key %v, desired %+v, auto switch %v, build %s",
+		cfg.ProxyTLS, cfg.ProxyHTTP, cfg.Web, cfg.DataDir, hasKey, a.desired, a.autoSwitch, buildVersion())
 
 	<-ctx.Done()
 	log.Printf("ytgate: shutting down")
@@ -231,39 +215,14 @@ func (a *app) deps() web.Deps {
 		Servers:       a.Servers,
 		Connect:       a.Connect,
 		Disconnect:    a.Disconnect,
-		Login:         a.Login,
-		Submit2FA:     a.Submit2FA,
-		Logout:        a.Logout,
-		SetManualKey:  a.SetManualKey,
 		SetAutoSwitch: a.SetAutoSwitch,
 		SetRelays:     a.SetRelays,
 		SetKeepVPN:    a.SetKeepVPN,
-		ServersOf:     a.ServersOf,
-		ConnectOn:     a.ConnectOn,
 		SetPriority:   a.SetPriority,
 		NordLogin:     a.NordLogin,
 		NordLogout:    a.NordLogout,
 		SetDNSServer:  a.SetDNSServer,
 		DNSServers:    a.DNSServers,
 		Version:       buildVersion(),
-	}
-}
-
-// loadManualKey prefers the key saved from the web over WG_PRIVATE_KEY.
-func (a *app) loadManualKey() {
-	var doc manualKeyDoc
-	if err := a.st.Load(manualKeyFile, &doc); err != nil {
-		log.Printf("load manual key: %v", err)
-	}
-	for _, k := range []struct{ from, key string }{{manualKeyFile, doc.PrivateKey}, {"WG_PRIVATE_KEY", a.cfg.ManualWGKey}} {
-		if k.key == "" {
-			continue
-		}
-		if err := validKey(k.key); err != nil {
-			log.Printf("ignoring manual key from %s: %v", k.from, err)
-			continue
-		}
-		a.manualKey = k.key
-		return
 	}
 }

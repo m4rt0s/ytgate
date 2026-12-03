@@ -127,59 +127,11 @@
   </div>
 
   <div role="tabpanel" id="panel-vpn" class="panel panel-split panel-vpn" aria-labelledby="tab-vpn" hidden>
-  <section id="account" class="account" data-mode="loading" aria-labelledby="h-account">
-    <div id="prov-pick" class="signin" hidden>
-      <div class="signin-text">
-        <h2 id="h-pick">Elige tu VPN</h2>
-        <p>YouTube sale por la VPN cuando ningún relay funciona. Elige el proveedor del que tienes cuenta; después podrás añadir otro.</p>
-      </div>
-      <div class="pick-grid">
-        <button type="button" class="pick-opt" data-provider="proton">
-          <span class="pick-mark" data-provider="proton" aria-hidden="true">P</span>
-          <span class="pick-text"><span class="pick-name">Proton VPN</span><span class="pick-meta">Con tu usuario y contraseña de Proton</span></span>
-        </button>
-        <button type="button" class="pick-opt" data-provider="nordvpn">
-          <span class="pick-mark" data-provider="nordvpn" aria-hidden="true">N</span>
-          <span class="pick-text"><span class="pick-name">NordVPN</span><span class="pick-meta">Con un token de acceso de Nord Account</span></span>
-        </button>
-      </div>
-    </div>
-
-    <div id="signin" class="signin" hidden>
-      <div class="signin-text">
-        <h2 id="h-account">Inicia sesión en Proton</h2>
-        <p>Hace falta para ver los servidores en directo con su carga y para generar las claves de conexión.</p>
-      </div>
-      <p id="account-error" class="alert" role="alert" hidden></p>
-
-      <form id="login" class="form form-inline" hidden>
-        <div class="field">
-          <label for="login-user">Usuario o correo</label>
-          <input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
-        </div>
-        <div class="field">
-          <label for="login-pass">Contraseña</label>
-          <input id="login-pass" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required>
-        </div>
-        <button type="submit" class="btn btn-go">Iniciar sesión</button>
-        <p class="form-error" role="alert" hidden></p>
-      </form>
-
-      <form id="twofa" class="form form-inline" hidden>
-        <div class="field">
-          <label for="twofa-code">Código de verificación en dos pasos</label>
-          <input id="twofa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,8}" enterkeyhint="done" required>
-        </div>
-        <button type="submit" class="btn btn-go">Verificar</button>
-        <button type="button" id="twofa-back" class="btn btn-line">Volver</button>
-        <p class="form-error" role="alert" hidden></p>
-      </form>
-    </div>
-
+  <section id="account" class="account" data-mode="loading" aria-labelledby="h-nord">
     <div id="nord-signin" class="signin" hidden>
       <div class="signin-text">
         <h2 id="h-nord">Conecta tu cuenta de NordVPN</h2>
-        <p>Pega un token de acceso. Se genera en Nord Account → NordVPN → Configuración manual → Generar nuevo token. YTGate lo usa para obtener tu clave NordLynx; no necesita tu contraseña.</p>
+        <p>YouTube sale por NordVPN cuando ningún relay funciona. Pega un token de acceso: se genera en Nord Account → NordVPN → Configuración manual → Generar nuevo token. YTGate lo usa para obtener tu clave NordLynx; no necesita tu contraseña.</p>
       </div>
       <p id="nord-error" class="alert" role="alert" hidden></p>
       <form id="nord-form" class="form form-inline">
@@ -196,37 +148,9 @@
       <p class="session-who">Cuenta de NordVPN conectada con token</p>
       <button type="button" id="nord-logout" class="link-btn">Quitar token</button>
     </div>
-
-    <div id="session" class="session" hidden>
-      <p class="session-who">Sesión de Proton: <strong id="username"></strong></p>
-      <button type="button" id="logout" class="link-btn">Cerrar sesión</button>
-      <p id="session-error" class="alert" role="alert" hidden></p>
-    </div>
-
-    <p id="key-source" class="key-source"></p>
-    <details id="manual" class="manual">
-      <summary>Usar una clave WireGuard manual</summary>
-      <form id="manual-form" class="form">
-        <p class="hint">Sirve si Proton bloquea el inicio de sesión. Pega la clave privada de un fichero de configuración WireGuard de tu cuenta.</p>
-        <div class="field">
-          <label for="manual-key">Clave privada</label>
-          <input id="manual-key" name="privateKey" type="password" autocomplete="off" spellcheck="false" required>
-        </div>
-        <button type="submit" class="btn btn-line">Guardar clave</button>
-        <p class="form-error" role="alert" hidden></p>
-      </form>
-    </details>
-    <button type="button" id="prov-back" class="link-btn prov-back" hidden></button>
   </section>
   <section id="place" class="place" aria-labelledby="h-place">
-    <div class="place-head">
-      <h2 id="h-place">VPN de respaldo</h2>
-      <button type="button" id="prov-add" class="link-btn" hidden>Añadir otro proveedor</button>
-    </div>
-    <div class="provider" role="radiogroup" aria-label="Ver la cuenta y los servidores de">
-      <button type="button" role="radio" class="provider-opt" data-provider="proton" aria-checked="false">Proton VPN<span class="prov-tag" hidden></span></button>
-      <button type="button" role="radio" class="provider-opt" data-provider="nordvpn" aria-checked="false">NordVPN<span class="prov-tag" hidden></span></button>
-    </div>
+    <h2 id="h-place">VPN de respaldo: NordVPN</h2>
     <div class="vpn-row">
       <p id="vpn-status" class="vpn-status">—</p>
       <button type="button" id="vpn-toggle" class="btn btn-line" hidden></button>
@@ -237,7 +161,7 @@
       <svg class="ico cb-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
     </button>
     <button type="button" id="fastest" class="btn btn-go btn-wide" disabled><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg>Conectar al más rápido</button>
-    <p id="servers-note" class="note" hidden>Sin datos de carga: es la lista guardada. Inicia sesión en Proton para ver qué servidores van más descargados.</p>
+    <p id="servers-note" class="note" hidden>Todavía no hay datos de carga de estos servidores.</p>
     <h3 id="h-servers" class="list-head">O elige un servidor</h3>
     <ul id="server-list" class="servers" aria-labelledby="h-servers"></ul>
     <button type="button" id="more-servers" class="link-btn more" hidden></button>
@@ -331,17 +255,15 @@
       <h2 id="h-prio">Orden de salida</h2>
       <p class="note" id="prio-hint">YouTube sale por el primero que funcione. Arrastra las filas, o usa las flechas, para cambiar el orden.</p>
       <ol id="prio-list" class="prio-list" aria-labelledby="h-prio" aria-describedby="prio-hint"></ol>
-      <p class="prio-last"><span class="prio-rank num" aria-hidden="true">4</span><span><strong>Directo por España</strong><span class="prio-meta">Siempre al final, solo si falla todo lo demás.</span></span></p>
+      <p class="prio-last"><span class="prio-rank num" aria-hidden="true">3</span><span><strong>Directo por España</strong><span class="prio-meta">Siempre al final, solo si falla todo lo demás.</span></span></p>
     </section>
     <section class="prio-help" aria-labelledby="h-prio-help">
       <h2 id="h-prio-help">Cómo se aplica</h2>
       <ul class="prio-rules">
         <li>Lo que esté por encima del relay se usa antes que él. Con el relay primero, la VPN espera en reserva sin conectar.</li>
-        <li>Un proveedor sin cuenta o sin token se salta.</li>
-        <li>Si el túnel de un proveedor sigue caído 2 minutos, pasa al siguiente, al servidor más rápido del mismo país.</li>
-        <li>Vuelve al preferido cuando la VPN pasa a reserva o, si se está usando el de respaldo, cada 30 minutos cuando nadie ve YouTube.</li>
+        <li>Con NordVPN primero, el túnel se queda conectado y lleva YouTube aunque el relay funcione.</li>
+        <li>Sin token de NordVPN, la VPN se salta.</li>
       </ul>
-      <p id="prio-switch" class="auto-last" hidden></p>
     </section>
   </div>
 </main>

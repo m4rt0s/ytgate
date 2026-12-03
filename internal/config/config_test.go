@@ -16,9 +16,6 @@ func TestLoadDefaults(t *testing.T) {
 	if c.DirectDNS != "1.1.1.1:53" || c.TunnelDNS != "1.1.1.1:53" {
 		t.Fatalf("dns defaults: %+v", c)
 	}
-	if c.AppVersion != "linux-vpn-gtk@4.19.1" {
-		t.Fatalf("app version: %q", c.AppVersion)
-	}
 	want := []string{"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com", "youtube.googleapis.com", "youtube-nocookie.com"}
 	if !reflect.DeepEqual(c.AllowedDomains, want) {
 		t.Fatalf("domains: %v", c.AllowedDomains)
@@ -44,11 +41,11 @@ func TestLoadOverrides(t *testing.T) {
 	env := map[string]string{
 		"LISTEN_PROXY_TLS": ":1", "LISTEN_PROXY_HTTP": ":2", "LISTEN_WEB": ":3",
 		"DIRECT_DNS": "9.9.9.9:53", "TUNNEL_DNS": "8.8.8.8:53",
-		"PROTON_APP_VERSION": "v", "WG_PRIVATE_KEY": "k", "DATA_DIR": "/x",
+		"DATA_DIR": "/x",
 	}
 	c := Load(func(k string) string { return env[k] })
 	if c.ProxyTLS != ":1" || c.ProxyHTTP != ":2" || c.Web != ":3" || c.DirectDNS != "9.9.9.9:53" ||
-		c.TunnelDNS != "8.8.8.8:53" || c.AppVersion != "v" || c.ManualWGKey != "k" || c.DataDir != "/x" {
+		c.TunnelDNS != "8.8.8.8:53" || c.DataDir != "/x" {
 		t.Fatalf("got %+v", c)
 	}
 }

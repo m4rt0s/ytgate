@@ -45,7 +45,7 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 		m.sample("vpn_server_info", labels{"server", st.Server.Name, "country", st.Server.Country, "city", st.Server.City}, 1)
 		for _, s := range list.Servers {
 			if s.Name == st.Server.Name && s.Load >= 0 {
-				m.family("vpn_server_load_percent", "gauge", "Load of the current VPN server from the latest Proton refresh.")
+				m.family("vpn_server_load_percent", "gauge", "Load of the current VPN server from the latest NordVPN refresh.")
 				m.sample("vpn_server_load_percent", nil, float64(s.Load))
 				break
 			}
@@ -56,22 +56,12 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 		m.sample("exit_info", labels{"ip", st.Exit.IP, "geo_country", st.Exit.GeoCountry, "youtube_country", st.Exit.YouTubeCountry}, 1)
 	}
 
-	if st.Provider != "" {
-		m.family("vpn_provider_info", "gauge", "VPN provider in use for the fallback tunnel.")
-		m.sample("vpn_provider_info", labels{"provider", st.Provider}, 1)
-	}
 	if len(st.Priority) > 0 {
 		m.family("priority_rank", "gauge", "Position of each exit step in the priority (1 = first); direct is always last.")
 		for i, p := range st.Priority {
 			m.sample("priority_rank", labels{"step", p}, float64(i+1))
 		}
 	}
-	if st.Preferred != "" {
-		m.family("vpn_provider_preferred_info", "gauge", "First VPN provider with credentials in the priority.")
-		m.sample("vpn_provider_preferred_info", labels{"provider", st.Preferred}, 1)
-	}
-	m.family("vpn_provider_switches_total", "counter", "Automatic moves between VPN providers since start.")
-	m.sample("vpn_provider_switches_total", nil, float64(st.ProviderSwitches))
 	m.family("keep_vpn", "gauge", "1 if the VPN stays connected while a relay works.")
 	m.sample("keep_vpn", nil, boolf(st.KeepVPN))
 	if ds := st.DNSServer; ds.Kind != "" {
@@ -154,8 +144,6 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 	m.family("auto_switch_enabled", "gauge", "1 if the automatic switch is on.")
 	m.sample("auto_switch_enabled", nil, boolf(st.AutoSwitch))
 
-	m.family("proton_logged_in", "gauge", "1 while there is a Proton session.")
-	m.sample("proton_logged_in", nil, boolf(st.Account.LoggedIn))
 	m.family("server_list_source", "gauge", "Where the server list comes from.")
 	m.sample("server_list_source", labels{"source", list.Source}, 1)
 	avail := 0

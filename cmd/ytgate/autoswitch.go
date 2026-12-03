@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"ytgate/internal/proton"
 	"ytgate/internal/router"
+	"ytgate/internal/serverlist"
 )
 
 // Automatic switch to a less loaded server while nobody uses YouTube.
@@ -33,20 +33,20 @@ type autoSwitchRecord struct {
 // current server as found in list (latest loads); last is the time of the
 // previous automatic switch (zero = never). The caller checks that the router
 // is connected and the setting is on.
-func decideAutoSwitch(cur proton.Server, list proton.ServerList, idle bool, last, now time.Time) (proton.Server, bool) {
-	if list.Source == "fallback" || cur.Load < autoSwitchOverload || !idle {
-		return proton.Server{}, false
+func decideAutoSwitch(cur serverlist.Server, list serverlist.List, idle bool, last, now time.Time) (serverlist.Server, bool) {
+	if cur.Load < autoSwitchOverload || !idle {
+		return serverlist.Server{}, false
 	}
 	if !last.IsZero() && now.Sub(last) < autoSwitchCooldown {
-		return proton.Server{}, false
+		return serverlist.Server{}, false
 	}
-	cand, ok := proton.Fastest(list, cur.Country)
+	cand, ok := serverlist.Fastest(list, cur.Country)
 	switch {
 	case !ok, cand.Name == cur.Name, cand.Load < 0,
 		cand.SmartRouting && !cur.SmartRouting,
 		cand.Load > cur.Load-autoSwitchMargin,
 		cand.Load >= autoSwitchOverload:
-		return proton.Server{}, false
+		return serverlist.Server{}, false
 	}
 	return cand, true
 }
@@ -92,7 +92,7 @@ func (a *app) autoSwitchTick(now time.Time) {
 	if !found {
 		return
 	}
-	target, ok := decideAutoSwitch(cur, *a.listLocked(), idle, a.autoSwitchAt, now)
+	target, ok := decideAutoSwitch(cur, a.servers, idle, a.autoSwitchAt, now)
 	if !ok {
 		return
 	}

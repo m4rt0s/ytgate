@@ -38,7 +38,6 @@ var (
 	relaySuffixes = []string{"googlevideo.com"}
 )
 
-
 // Config is the persisted relay setting. Relays are added by hand; the ones
 // discovered through DoH are not stored.
 type Config struct {

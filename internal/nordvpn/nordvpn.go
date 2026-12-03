@@ -1,8 +1,7 @@
 // Package nordvpn talks to NordVPN's public API: the WireGuard (NordLynx)
 // server list with loads, and the account's NordLynx private key, obtained
 // with an access token generated in Nord Account (manual setup). Servers are
-// returned as proton.Server values so the rest of ytgate handles both
-// providers the same way.
+// returned as serverlist.Server values.
 package nordvpn
 
 import (
@@ -17,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 )
 
 const (
@@ -136,7 +135,7 @@ type apiServer struct {
 	} `json:"specifications"`
 }
 
-// shortName turns "al152.nordvpn.com" into "AL#152" (Proton's style).
+// shortName turns "al152.nordvpn.com" into "AL#152".
 func shortName(s apiServer) string {
 	h := strings.SplitN(s.Hostname, ".", 2)[0]
 	i := strings.IndexFunc(h, func(r rune) bool { return r >= '0' && r <= '9' })
@@ -146,8 +145,8 @@ func shortName(s apiServer) string {
 	return strings.ToUpper(h[:i]) + "#" + h[i:]
 }
 
-func toServer(s apiServer) proton.Server {
-	out := proton.Server{
+func toServer(s apiServer) serverlist.Server {
+	out := serverlist.Server{
 		ID: strconv.Itoa(s.ID), Name: shortName(s), EntryIP: s.Station, Load: s.Load,
 	}
 	if len(s.Locations) > 0 {
@@ -172,8 +171,8 @@ func toServer(s apiServer) proton.Server {
 			out.P2P = true
 		}
 	}
-	// A virtual location is physically in another country; like Proton's
-	// Smart Routing it is hidden and never picked as the fastest.
+	// A virtual location is physically in another country: it is hidden
+	// and never picked as the fastest.
 	for _, sp := range s.Specifications {
 		if sp.Identifier == "virtual_location" {
 			for _, v := range sp.Values {
@@ -194,26 +193,26 @@ func toServer(s apiServer) proton.Server {
 
 // FetchServers downloads every WireGuard server (about 25 MB, decoded as a
 // stream).
-func (c *Client) FetchServers(ctx context.Context) (proton.ServerList, error) {
+func (c *Client) FetchServers(ctx context.Context) (serverlist.List, error) {
 	resp, err := c.get(ctx, listPath, "")
 	if err != nil {
-		return proton.ServerList{}, err
+		return serverlist.List{}, err
 	}
 	defer resp.Body.Close()
 	dec := json.NewDecoder(resp.Body)
 	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
-		return proton.ServerList{}, fmt.Errorf("nordvpn: server list: unexpected start %v %v", t, err)
+		return serverlist.List{}, fmt.Errorf("nordvpn: server list: unexpected start %v %v", t, err)
 	}
-	list := proton.ServerList{Source: Source, UpdatedAt: time.Now()}
+	list := serverlist.List{Source: Source, UpdatedAt: time.Now()}
 	for dec.More() {
 		var s apiServer
 		if err := dec.Decode(&s); err != nil {
-			return proton.ServerList{}, fmt.Errorf("nordvpn: server list: %w", err)
+			return serverlist.List{}, fmt.Errorf("nordvpn: server list: %w", err)
 		}
 		list.Servers = append(list.Servers, toServer(s))
 	}
 	if len(list.Servers) == 0 {
-		return proton.ServerList{}, errors.New("nordvpn: empty server list")
+		return serverlist.List{}, errors.New("nordvpn: empty server list")
 	}
 	return list, nil
 }
@@ -256,7 +255,7 @@ func (c *Client) countryID(ctx context.Context, code string) (int, error) {
 
 // FetchLoads refreshes Load (and Score) of the servers of one country in
 // place, from Nord's recommendations: much lighter than the full list.
-func (c *Client) FetchLoads(ctx context.Context, list *proton.ServerList, country string) error {
+func (c *Client) FetchLoads(ctx context.Context, list *serverlist.List, country string) error {
 	if list.Source != Source {
 		return errors.New("nordvpn: loads only apply to a NordVPN list")
 	}

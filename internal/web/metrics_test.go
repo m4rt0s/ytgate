@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 	"ytgate/internal/stats"
 )
 
@@ -88,9 +88,9 @@ func TestMetrics(t *testing.T) {
 	d.State = func() State {
 		return State{
 			State: "connected", Since: since, LastHandshake: time.Now().Add(-30 * time.Second),
-			Server:  Server{Name: "AL#52", Country: "AL", City: `Tirana "centro"`},
-			Exit:    Exit{IP: "185.1.2.3", GeoCountry: "AL", YouTubeCountry: "US"},
-			Account: Account{LoggedIn: true}, AutoSwitch: true, AutoSwitches: 2,
+			Server:     Server{Name: "AL#52", Country: "AL", City: `Tirana "centro"`},
+			Exit:       Exit{IP: "185.1.2.3", GeoCountry: "AL", YouTubeCountry: "US"},
+			AutoSwitch: true, AutoSwitches: 2,
 		}
 	}
 	d.Snapshot = func() stats.Snapshot {
@@ -102,8 +102,8 @@ func TestMetrics(t *testing.T) {
 			Clients:     []stats.Client{{IP: "192.168.1.31", Rx: 100, Tx: 10}, {IP: "192.168.1.112", Rx: 5, Tx: 1}},
 		}
 	}
-	d.Servers = func() proton.ServerList {
-		return proton.ServerList{Source: "proton", Servers: []proton.Server{
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
 			{Name: "AL#52", Country: "AL", Load: 31, Available: true},
 			{Name: "AL#47", Country: "AL", Load: 85, Available: true},
 			{Name: "AL#9", Country: "AL", Load: 10, Available: false},
@@ -135,8 +135,7 @@ func TestMetrics(t *testing.T) {
 		"ytgate_client_traffic_bytes{client=192.168.1.112,direction=tx}":       1,
 		"ytgate_auto_switches_total":                                           2,
 		"ytgate_auto_switch_enabled":                                           1,
-		"ytgate_proton_logged_in":                                              1,
-		"ytgate_server_list_source{source=proton}":                             1,
+		"ytgate_server_list_source{source=nordvpn}":                            1,
 		"ytgate_servers_available":                                             2,
 	}
 	for k, v := range want {
@@ -161,8 +160,8 @@ func TestMetricsOmitsUnknown(t *testing.T) {
 	d.State = func() State {
 		return State{State: "disconnected", LastHandshake: time.Now(), Server: Server{Name: "AL#38", Country: "Albania"}}
 	}
-	d.Servers = func() proton.ServerList {
-		return proton.ServerList{Source: "fallback", Servers: []proton.Server{{Name: "AL#38", Load: -1, Available: true}}}
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{{Name: "AL#38", Load: -1, Available: true}}}
 	}
 	got, _ := getMetrics(t, d)
 	for _, k := range []string{"ytgate_handshake_age_seconds", "ytgate_vpn_server_load_percent", "ytgate_state_since_timestamp_seconds"} {
@@ -175,7 +174,7 @@ func TestMetricsOmitsUnknown(t *testing.T) {
 			t.Errorf("%s present without an exit IP", k)
 		}
 	}
-	if got["ytgate_build_info{version=dev}"] != 1 || got["ytgate_server_list_source{source=fallback}"] != 1 || got["ytgate_state{state=disconnected}"] != 1 {
+	if got["ytgate_build_info{version=dev}"] != 1 || got["ytgate_server_list_source{source=nordvpn}"] != 1 || got["ytgate_state{state=disconnected}"] != 1 {
 		t.Errorf("metrics = %v", got)
 	}
 }

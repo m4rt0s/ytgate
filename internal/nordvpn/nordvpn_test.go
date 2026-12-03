@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 )
 
 func api(t *testing.T) *httptest.Server {
@@ -63,7 +63,7 @@ func TestFetchServers(t *testing.T) {
 	if v := list.Servers[2]; !v.SmartRouting || v.Name != "AL#109" {
 		t.Fatalf("virtual location must be flagged like Smart Routing: %+v", v)
 	}
-	if f, ok := proton.Fastest(list, "AL"); !ok || f.SmartRouting {
+	if f, ok := serverlist.Fastest(list, "AL"); !ok || f.SmartRouting {
 		t.Fatalf("fastest %+v %v", f, ok)
 	}
 }
@@ -83,16 +83,16 @@ func TestPrivateKey(t *testing.T) {
 
 func TestFetchLoads(t *testing.T) {
 	c := &Client{BaseURL: api(t).URL}
-	list := proton.ServerList{Source: Source, Servers: []proton.Server{{ID: "0", Load: 50}, {ID: "9", Load: 20}}}
+	list := serverlist.List{Source: Source, Servers: []serverlist.Server{{ID: "0", Load: 50}, {ID: "9", Load: 20}}}
 	if err := c.FetchLoads(context.Background(), &list, "al"); err != nil {
 		t.Fatal(err)
 	}
 	if list.Servers[0].Load != 3 || list.Servers[1].Load != 20 {
 		t.Fatalf("loads %+v", list.Servers)
 	}
-	pl := proton.ServerList{Source: "proton"}
+	pl := serverlist.List{Source: "other"}
 	if err := c.FetchLoads(context.Background(), &pl, "AL"); err == nil {
-		t.Fatal("proton list accepted")
+		t.Fatal("another source accepted")
 	}
 }
 

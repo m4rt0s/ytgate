@@ -37,7 +37,7 @@ type egress struct {
 	rt        *router.Router
 	direct    func(ctx context.Context, network, addr string) (net.Conn, error)
 	closeAll  func()
-	preferVPN func() bool // a provider ranked above the relay is in use
+	preferVPN func() bool // the VPN ranks above the relay
 }
 
 // Route implements proxy.Proxy.Route.

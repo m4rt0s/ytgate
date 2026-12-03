@@ -6,14 +6,12 @@ import (
 	"time"
 
 	"ytgate/internal/geo"
-	"ytgate/internal/proton"
 	"ytgate/internal/router"
 )
 
 const (
 	tickInterval    = 5 * time.Second
 	statsInterval   = 60 * time.Second
-	certInterval    = time.Hour
 	serversInterval = 3 * time.Hour
 	loadsInterval   = 15 * time.Minute
 	geoInterval     = 15 * time.Minute
@@ -43,7 +41,6 @@ func (a *app) tickLoop(ctx context.Context) {
 		}
 		a.rt.Tick(ctx)
 		a.standbyTick(time.Now())
-		a.providerTick(time.Now())
 		s := a.rt.Status()
 		if s.State != last.State || s.Peer.Name != last.Peer.Name {
 			a.kickGeo()
@@ -75,27 +72,11 @@ func (a *app) saveStats() {
 	}
 }
 
-func (a *app) certLoop(ctx context.Context) {
-	t := time.NewTicker(certInterval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			c, cancel := context.WithTimeout(ctx, fetchTimeout)
-			a.refreshCert(c)
-			cancel()
-		}
-	}
-}
-
-// serversLoop owns the Proton list: bootstrap (certificate, list, restore of
-// the desired server), full refresh every 3 h or after a login, loads every
+// serversLoop owns the server list: bootstrap (list, restore of the desired
+// server), full refresh every 3 h or after a NordVPN login, loads every
 // 15 min. One goroutine, so a loads result never overwrites a newer list.
 func (a *app) serversLoop(ctx context.Context) {
 	c, cancel := context.WithTimeout(ctx, fetchTimeout)
-	a.refreshCert(c)
 	a.fetchServers(c)
 	cancel()
 	a.restore()
@@ -124,63 +105,6 @@ func (a *app) serversLoop(ctx context.Context) {
 			cancel()
 		}
 	}
-}
-
-// fetchServers refreshes the list of each provider that could be used: the
-// one in use and any other with credentials (the priority may move to it).
-func (a *app) fetchServers(ctx context.Context) {
-	a.mu.Lock()
-	nord := a.provider == providerNord || a.nordKey != ""
-	a.mu.Unlock()
-	if nord {
-		a.fetchNordServers(ctx)
-	}
-	a.fetchProtonServers(ctx)
-}
-
-func (a *app) fetchProtonServers(ctx context.Context) {
-	if !a.pc.LoggedIn() {
-		return
-	}
-	list, err := a.pc.FetchServers(ctx)
-	if err != nil {
-		log.Printf("proton servers: %v", err)
-		a.setAccountErr(err)
-		return
-	}
-	log.Printf("proton servers: %d (max tier %d)", len(list.Servers), list.MaxTier)
-	a.setAccountErr(nil)
-	a.mu.Lock()
-	a.servers = list
-	a.mu.Unlock()
-}
-
-func (a *app) fetchLoads(ctx context.Context) {
-	a.mu.Lock()
-	nord := a.provider == providerNord || a.nordKey != ""
-	a.mu.Unlock()
-	if nord {
-		a.fetchNordLoads(ctx)
-	}
-	if !a.pc.LoggedIn() {
-		return
-	}
-	a.mu.Lock()
-	cp := a.servers
-	cp.Servers = append([]proton.Server(nil), a.servers.Servers...)
-	a.mu.Unlock()
-	if cp.Source != "proton" {
-		return
-	}
-	if err := a.pc.FetchLoads(ctx, &cp); err != nil {
-		log.Printf("proton loads: %v", err)
-		a.setAccountErr(err)
-		return
-	}
-	a.setAccountErr(nil)
-	a.mu.Lock()
-	a.servers = cp
-	a.mu.Unlock()
 }
 
 // geoLoop checks the exit every 15 min and geoDelay after each kick (kicks

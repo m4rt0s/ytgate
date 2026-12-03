@@ -1,17 +1,15 @@
 // Command webdemo serves the web UI with fake data, for looking at it without
-// a tunnel or a Proton account. Development only.
+// a tunnel or a NordVPN account. Development only.
 //
-//	go run ./cmd/webdemo [-addr :8099] [-fallback]
+//	go run ./cmd/webdemo [-addr :8099] [-relays] [-nokey]
 //
-// Switch state with /demo/state?s=connected|connecting|fallback|disconnected
-// and the Proton session with /demo/account?s=in|out. /demo/autoswitch?s=none
-// hides the last automatic switch, ?s=recent shows one from 10 minutes ago.
-// Login: any user; password "2fa" asks for a code, "hv" fails with human
-// verification, anything else logs in.
+// Switch state with /demo/state?s=connected|connecting|fallback|disconnected.
+// /demo/autoswitch?s=none hides the last automatic switch, ?s=recent shows one
+// from 10 minutes ago. Any NordVPN token is accepted; the AdGuard DNS key
+// "bad" is rejected.
 package main
 
 import (
-	"errors"
 	"flag"
 	"log"
 	"math"
@@ -22,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 	"ytgate/internal/stats"
 	"ytgate/internal/web"
 )
@@ -30,16 +28,13 @@ import (
 type demo struct {
 	mu       sync.Mutex
 	state    string
-	server   proton.Server
+	server   serverlist.Server
 	since    time.Time
-	loggedIn bool
-	keySrc   string
-	list     proton.ServerList
+	list     serverlist.List
 	rx       map[string]int64
 	auto     bool
 	lastAuto *web.AutoSwitch
 	relays   bool // -relays: YouTube through a relay, VPN in reserve
-	provider string
 	priority []string
 	nord     bool // NordVPN token saved
 	dns      web.DNSServer
@@ -80,35 +75,19 @@ func (d *demo) setDNSServer(kind, key, server string) error {
 
 func main() {
 	addr := flag.String("addr", ":8099", "listen address")
-	fallback := flag.Bool("fallback", false, "use the embedded fallback server list")
 	relays := flag.Bool("relays", false, "YouTube through an SNI relay, VPN in reserve")
+	nokey := flag.Bool("nokey", false, "start without a NordVPN token")
 	flag.Parse()
 
-	d := &demo{state: "disconnected", since: time.Now().Add(-42 * time.Minute), keySrc: "none",
-		rx: map[string]int64{"direct": 2_300_000_000}}
-	if *fallback {
-		d.list = proton.FallbackServers()
-	} else {
-		d.list = fakeList()
-		d.loggedIn, d.keySrc = true, "proton"
-	}
+	d := &demo{state: "disconnected", since: time.Now().Add(-42 * time.Minute),
+		rx: map[string]int64{"direct": 2_300_000_000}, list: fakeList(), nord: !*nokey}
 	d.auto = true
-	d.server, _ = proton.Fastest(d.list, "US")
-	if !*fallback {
-		d.recentAutoSwitch()
-	}
-	if *fallback {
-		for _, s := range d.list.Servers {
-			if strings.HasPrefix(s.Name, "US-NY#") {
-				d.server = s
-				break
-			}
-		}
-	}
+	d.server, _ = serverlist.Fastest(d.list, "US")
+	d.recentAutoSwitch()
 
 	if *relays {
 		d.relays, d.state = true, "standby"
-		d.server, _ = proton.Fastest(d.list, "CH")
+		d.server, _ = serverlist.Fastest(d.list, "CH")
 	}
 
 	deps := web.Deps{
@@ -142,48 +121,15 @@ func main() {
 		State:    d.State,
 		Snapshot: d.Snapshot,
 		Days:     d.Days,
-		Servers:  func() proton.ServerList { return d.list },
+		Servers:  func() serverlist.List { return d.list },
 		Connect:  d.Connect,
 		Disconnect: func() error {
 			d.set("disconnected")
 			return nil
 		},
-		Login: func(user, pass string) error {
-			switch pass {
-			case "2fa":
-				return proton.Err2FARequired
-			case "hv":
-				return proton.ErrHumanVerification
-			}
-			d.mu.Lock()
-			d.loggedIn, d.keySrc = true, "proton"
-			d.mu.Unlock()
-			return nil
-		},
-		Submit2FA: func(code string) error {
-			d.mu.Lock()
-			d.loggedIn, d.keySrc = true, "proton"
-			d.mu.Unlock()
-			return nil
-		},
-		Logout: func() error {
-			d.mu.Lock()
-			d.loggedIn = false
-			d.mu.Unlock()
-			return nil
-		},
 		SetAutoSwitch: func(on bool) error {
 			d.mu.Lock()
 			d.auto = on
-			d.mu.Unlock()
-			return nil
-		},
-		SetManualKey: func(k string) error {
-			if len(k) != 44 {
-				return errors.New("bad key length")
-			}
-			d.mu.Lock()
-			d.keySrc = "manual"
 			d.mu.Unlock()
 			return nil
 		},
@@ -193,15 +139,6 @@ func main() {
 	mux.Handle("/", web.Handler(deps))
 	mux.HandleFunc("GET /demo/state", func(w http.ResponseWriter, r *http.Request) {
 		d.set(r.URL.Query().Get("s"))
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-	})
-	mux.HandleFunc("GET /demo/account", func(w http.ResponseWriter, r *http.Request) {
-		d.mu.Lock()
-		d.loggedIn = r.URL.Query().Get("s") != "out"
-		if d.loggedIn && d.keySrc == "none" {
-			d.keySrc = "proton"
-		}
-		d.mu.Unlock()
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	mux.HandleFunc("GET /demo/autoswitch", func(w http.ResponseWriter, r *http.Request) {
@@ -262,13 +199,8 @@ func (d *demo) State() web.State {
 	st := web.State{
 		State:          d.state,
 		Since:          d.since,
-		KeySource:      d.keySrc,
-		Account:        web.Account{LoggedIn: d.loggedIn},
 		AutoSwitch:     d.auto,
 		LastAutoSwitch: d.lastAuto,
-	}
-	if d.loggedIn {
-		st.Account.Username = "demo"
 	}
 	st.Server = web.Server{Name: d.server.Name, Country: d.server.Country, City: d.server.City}
 	st.Nord.LoggedIn = d.nord
@@ -276,18 +208,10 @@ func (d *demo) State() web.State {
 	if d.dns.OK && d.relays {
 		st.DNSServer.Relay = "203.0.113.12"
 	}
-	st.Provider = d.provider
-	if st.Provider == "" {
-		st.Provider = "proton"
-		if d.nord && !d.loggedIn && d.keySrc != "manual" {
-			st.Provider = "nordvpn"
-		}
-	}
 	st.Priority = d.priority
 	if len(st.Priority) == 0 {
-		st.Priority = []string{"relay", "nordvpn", "proton"}
+		st.Priority = []string{"relay", "nordvpn"}
 	}
-	st.Preferred = st.Provider
 	if d.relays {
 		now := time.Now()
 		st.Relays = web.Relays{Enabled: true, DoH: true, Active: "203.0.113.12", Countries: []string{"US", "AL"}, Manual: []string{},
@@ -364,18 +288,18 @@ func (d *demo) Days() []stats.Day {
 	return append(days, day)
 }
 
-func fakeList() proton.ServerList {
+func fakeList() serverlist.List {
 	cities := map[string][]string{
 		"CH": {"Zúrich", "Ginebra"}, "DE": {"Fráncfort", "Berlín"}, "US": {"Nueva York", "Los Ángeles", "Miami"},
-		"JP": {"Tokio"}, "UK": {"Londres"}, "FR": {"París"}, "BR": {"São Paulo"}, "IN": {"Bombay"},
+		"JP": {"Tokio"}, "GB": {"Londres"}, "FR": {"París"}, "BR": {"São Paulo"}, "IN": {"Bombay"},
 	}
-	l := proton.ServerList{Source: "proton", UpdatedAt: time.Now(), MaxTier: 2}
+	l := serverlist.List{Source: "nordvpn", UpdatedAt: time.Now()}
 	for cc, cs := range cities {
 		for i := 1; i <= 9; i++ {
-			l.Servers = append(l.Servers, proton.Server{
+			l.Servers = append(l.Servers, serverlist.Server{
 				Name: cc + "#" + strconv.Itoa(i*3-1), Country: cc, City: cs[i%len(cs)],
-				Load: rand.IntN(95), Score: rand.Float64() * 3, Available: true,
-				Streaming: i%2 == 0, SmartRouting: strings.Contains("INBR", cc) && i%3 == 0, SecureCore: i == 9,
+				Load: rand.IntN(95), Score: rand.Float64() * 3, Available: true, Status: 1,
+				P2P: i%2 == 0, SmartRouting: strings.Contains("INBR", cc) && i%3 == 0,
 			})
 		}
 	}

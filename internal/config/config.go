@@ -15,9 +15,9 @@ import (
 // netstack resolver only queries port 53, so any other port is rejected. Parse
 // it with ParseTunnelDNS.
 type Config struct {
-	ProxyTLS, ProxyHTTP, Web                               string
-	AllowedDomains                                         []string
-	DirectDNS, TunnelDNS, AppVersion, ManualWGKey, DataDir string
+	ProxyTLS, ProxyHTTP, Web      string
+	AllowedDomains                []string
+	DirectDNS, TunnelDNS, DataDir string
 	// RelayDoH (RELAY_DOH) is a DoH URL (RFC 8484) of a Smart DNS profile
 	// used to discover the SNI relays; "" = only relays added by hand.
 	RelayDoH string
@@ -36,15 +36,13 @@ func Load(getenv func(string) string) Config {
 		return def
 	}
 	c := Config{
-		ProxyTLS:    get("LISTEN_PROXY_TLS", ":443"),
-		ProxyHTTP:   get("LISTEN_PROXY_HTTP", ":80"),
-		Web:         getenv("LISTEN_WEB"), // "" = web only on the HTTP proxy port, by Host
-		DirectDNS:   get("DIRECT_DNS", "1.1.1.1:53"),
-		TunnelDNS:   get("TUNNEL_DNS", "1.1.1.1:53"),
-		AppVersion:  get("PROTON_APP_VERSION", "linux-vpn-gtk@4.19.1"),
-		ManualWGKey: getenv("WG_PRIVATE_KEY"),
-		DataDir:     get("DATA_DIR", "/data"),
-		RelayDoH:    strings.TrimSpace(getenv("RELAY_DOH")),
+		ProxyTLS:  get("LISTEN_PROXY_TLS", ":443"),
+		ProxyHTTP: get("LISTEN_PROXY_HTTP", ":80"),
+		Web:       getenv("LISTEN_WEB"), // "" = web only on the HTTP proxy port, by Host
+		DirectDNS: get("DIRECT_DNS", "1.1.1.1:53"),
+		TunnelDNS: get("TUNNEL_DNS", "1.1.1.1:53"),
+		DataDir:   get("DATA_DIR", "/data"),
+		RelayDoH:  strings.TrimSpace(getenv("RELAY_DOH")),
 	}
 	for _, d := range strings.Split(getenv("ALLOWED_DOMAINS"), ",") {
 		if d = strings.TrimSpace(d); d != "" {

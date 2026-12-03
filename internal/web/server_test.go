@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"ytgate/internal/proton"
+	"ytgate/internal/serverlist"
 	"ytgate/internal/stats"
 )
 
@@ -29,7 +29,7 @@ func fakeDeps() Deps {
 			}
 		},
 		Days:    func() []stats.Day { return nil },
-		Servers: func() proton.ServerList { return proton.ServerList{Source: "proton"} },
+		Servers: func() serverlist.List { return serverlist.List{Source: "nordvpn"} },
 	}
 }
 
@@ -52,15 +52,15 @@ func TestStateJSON(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"state", "server", "exit", "since", "lastHandshake", "account", "keySource"} {
+	for _, k := range []string{"state", "server", "exit", "since", "lastHandshake", "nord", "priority"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing key %q in %s", k, rec.Body)
 		}
 	}
 	nested := map[string][]string{
-		"server":  {"name", "country", "city"},
-		"exit":    {"ip", "geoCountry", "youtubeCountry", "checkedAt"},
-		"account": {"loggedIn", "username", "error"},
+		"server": {"name", "country", "city"},
+		"exit":   {"ip", "geoCountry", "youtubeCountry", "checkedAt"},
+		"nord":   {"loggedIn", "error"},
 	}
 	for obj, keys := range nested {
 		var sub map[string]json.RawMessage
@@ -78,8 +78,8 @@ func TestStateJSON(t *testing.T) {
 func TestConnectByCountry(t *testing.T) {
 	var got []string
 	d := fakeDeps()
-	d.Servers = func() proton.ServerList {
-		return proton.ServerList{Source: "proton", Servers: []proton.Server{
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
 			{Name: "CH#1", Country: "CH", Score: 3, Available: true},
 			{Name: "CH#7", Country: "CH", Score: 1, Available: true},
 			{Name: "CH#9", Country: "CH", Score: 0.5, Available: false},
@@ -109,44 +109,6 @@ func TestConnectByCountry(t *testing.T) {
 	}
 }
 
-func TestLoginHVMessage(t *testing.T) {
-	d := fakeDeps()
-	var user, pass string
-	d.Login = func(u, p string) error {
-		user, pass = u, p
-		return fmt.Errorf("login: %w", proton.ErrHumanVerification)
-	}
-	rec := postJSON(t, Handler(d), "/api/login", `{"username":"ana","password":"s3cret"}`)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status %d", rec.Code)
-	}
-	if user != "ana" || pass != "s3cret" {
-		t.Fatalf("Login(%q, %q)", user, pass)
-	}
-	var body struct{ Error string }
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	const want = "Proton pide verificación humana. Inténtalo más tarde o usa una clave manual."
-	if body.Error != want {
-		t.Fatalf("error = %q, want %q", body.Error, want)
-	}
-}
-
-func TestLogin2FARequired(t *testing.T) {
-	d := fakeDeps()
-	d.Login = func(u, p string) error { return proton.Err2FARequired }
-	rec := postJSON(t, Handler(d), "/api/login", `{"username":"ana","password":"x"}`)
-	var body struct {
-		Error   string
-		Need2FA bool `json:"need2fa"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if rec.Code != http.StatusConflict || !body.Need2FA || body.Error == "" {
-		t.Fatalf("status %d body %s", rec.Code, rec.Body)
-	}
-}
-
 func TestPostRequiresJSON(t *testing.T) {
 	called := false
 	d := fakeDeps()
@@ -163,24 +125,10 @@ func TestPostRequiresJSON(t *testing.T) {
 	}
 }
 
-func TestActionErrorMessages(t *testing.T) {
-	d := fakeDeps()
-	d.Submit2FA = func(string) error { return proton.ErrSessionExpired }
-	rec := postJSON(t, Handler(d), "/api/2fa", `{"code":"123456"}`)
-	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "La sesión de Proton ha caducado. Vuelve a iniciar sesión.") {
-		t.Fatalf("status %d body %s", rec.Code, rec.Body)
-	}
-	d.SetManualKey = func(string) error { return errors.New("bad key") }
-	rec = postJSON(t, Handler(d), "/api/manual-key", `{"privateKey":"zzz"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("manual key status %d", rec.Code)
-	}
-}
-
 func TestServersGrouped(t *testing.T) {
 	d := fakeDeps()
-	d.Servers = func() proton.ServerList {
-		return proton.ServerList{Source: "proton", Servers: []proton.Server{
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
 			{Name: "CH#1", Country: "CH", City: "Zúrich", Load: 40, Available: true},
 			{Name: "DE#1", Country: "DE", Available: true},
 			{Name: "CH#2", Country: "CH", Available: true},
@@ -217,14 +165,14 @@ func getServers(t *testing.T, d Deps) []serverGroup {
 // disappears); connecting to one by name still works.
 func TestServersHideSmartRouting(t *testing.T) {
 	d := fakeDeps()
-	d.Servers = func() proton.ServerList {
-		return proton.ServerList{Source: "proton", Servers: []proton.Server{
-			{Name: "AL#25", Country: "AL", SmartRouting: true, HostCountry: "FR", Available: true},
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
+			{Name: "AL#25", Country: "AL", SmartRouting: true, Available: true},
 			{Name: "AL#49", Country: "AL", Available: true},
-			{Name: "AL#60", Country: "AL", SmartRouting: true, HostCountry: "FR", Available: true},
+			{Name: "AL#60", Country: "AL", SmartRouting: true, Available: true},
 			{Name: "AL#70", Country: "AL", Available: false},
-			{Name: "IN#5", Country: "IN", SmartRouting: true, HostCountry: "SG", Available: true},
-			{Name: "IN#8", Country: "IN", SmartRouting: true, HostCountry: "GB", Available: true},
+			{Name: "IN#5", Country: "IN", SmartRouting: true, Available: true},
+			{Name: "IN#8", Country: "IN", SmartRouting: true, Available: true},
 			{Name: "IN#9", Country: "IN", Available: false}, // unavailable: does not count
 		}}
 	}
@@ -325,10 +273,10 @@ func TestSSEStopsOnDisconnect(t *testing.T) {
 func TestUserErrorShownAsIs(t *testing.T) {
 	d := fakeDeps()
 	d.Connect = func(string) error {
-		return fmt.Errorf("connect: %w", UserError(http.StatusConflict, "Inicia sesión en Proton o añade una clave WireGuard."))
+		return fmt.Errorf("connect: %w", UserError(http.StatusConflict, "Pega tu token de NordVPN en la pestaña VPN."))
 	}
 	rec := postJSON(t, Handler(d), "/api/connect", `{}`)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Inicia sesión en Proton o añade una clave WireGuard.") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Pega tu token de NordVPN en la pestaña VPN.") {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
 }
@@ -425,35 +373,29 @@ func TestRelaysAction(t *testing.T) {
 	}
 }
 
-func TestPriorityAndProviderParams(t *testing.T) {
+func TestPriorityAndConnectByCountry(t *testing.T) {
 	d := fakeDeps()
 	var order []string
 	d.SetPriority = func(o []string) error { order = o; return nil }
-	var askedFor, connProv, connName string
-	d.ServersOf = func(p string) proton.ServerList {
-		askedFor = p
-		return proton.ServerList{Source: "nordvpn", Servers: []proton.Server{
+	var connName string
+	d.Servers = func() serverlist.List {
+		return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
 			{Name: "AL#134", Country: "AL", EntryIP: "1.2.3.4", PublicKey: "k", Load: 10, Score: 10, Status: 1, Available: true},
 		}}
 	}
-	d.ConnectOn = func(p, s string) error { connProv, connName = p, s; return nil }
+	d.Connect = func(s string) error { connName = s; return nil }
 	h := Handler(d)
 
-	if rec := postJSON(t, h, "/api/priority", `{"order":["relay","nordvpn","proton"]}`); rec.Code != http.StatusOK {
+	if rec := postJSON(t, h, "/api/priority", `{"order":["nordvpn","relay"]}`); rec.Code != http.StatusOK {
 		t.Fatalf("priority: %d %s", rec.Code, rec.Body)
 	}
-	if strings.Join(order, ",") != "relay,nordvpn,proton" {
+	if strings.Join(order, ",") != "nordvpn,relay" {
 		t.Fatalf("order %v", order)
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers?provider=nordvpn", nil))
-	if askedFor != "nordvpn" || !strings.Contains(rec.Body.String(), "AL#134") {
-		t.Fatalf("servers of nordvpn: asked %q body %s", askedFor, rec.Body)
-	}
-	if rec := postJSON(t, h, "/api/connect", `{"provider":"nordvpn","country":"AL"}`); rec.Code != http.StatusOK {
+	if rec := postJSON(t, h, "/api/connect", `{"country":"AL"}`); rec.Code != http.StatusOK {
 		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
 	}
-	if connProv != "nordvpn" || connName != "AL#134" {
-		t.Fatalf("connect on %q %q", connProv, connName)
+	if connName != "AL#134" {
+		t.Fatalf("connect to %q", connName)
 	}
 }

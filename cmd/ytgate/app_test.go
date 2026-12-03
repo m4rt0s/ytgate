@@ -12,9 +12,9 @@ import (
 
 	"ytgate/internal/config"
 	"ytgate/internal/geo"
-	"ytgate/internal/proton"
 	"ytgate/internal/proxy"
 	"ytgate/internal/router"
+	"ytgate/internal/serverlist"
 	"ytgate/internal/stats"
 	"ytgate/internal/store"
 	"ytgate/internal/tunnel"
@@ -29,10 +29,9 @@ func newTestApp(t *testing.T) *app {
 		cfg:         config.Config{DataDir: dir},
 		st:          st,
 		stats:       stats.New(time.Now),
-		pc:          &proton.Client{Store: st},
 		geoKick:     make(chan struct{}, 1),
 		serversKick: make(chan struct{}, 1),
-		servers:     proton.FallbackServers(),
+		servers:     nordList(),
 	}
 	key, err := throwawayKey()
 	if err != nil {
@@ -47,9 +46,19 @@ func newTestApp(t *testing.T) *app {
 	return a
 }
 
+// testKey is a syntactically valid WireGuard private key.
+const testKey = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="
+
+func nordList() serverlist.List {
+	return serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
+		{Name: "AL#134", Country: "AL", EntryIP: "187.15.130.147", PublicKey: "uZY855vxpVSR5tCNgGrzRp2BbpIZMayutFmuvS3rjS4=", Load: 10, Score: 10, Status: 1, Available: true},
+		{Name: "AL#146", Country: "AL", EntryIP: "187.15.130.150", PublicKey: "uZY855vxpVSR5tCNgGrzRp2BbpIZMayutFmuvS3rjS4=", Load: 30, Score: 30, Status: 1, Available: true},
+	}}
+}
+
 func TestConnectWithoutKeyIsSpanish(t *testing.T) {
 	a := newTestApp(t)
-	err := a.Connect("AL#38")
+	err := a.Connect("AL#134")
 	if err == nil || err.Error() != msgNoKey {
 		t.Fatalf("err = %v", err)
 	}
@@ -58,35 +67,29 @@ func TestConnectWithoutKeyIsSpanish(t *testing.T) {
 	}
 }
 
-func TestManualKeyErrorsHideKey(t *testing.T) {
-	a := newTestApp(t)
+func TestValidKeyErrorsHideKey(t *testing.T) {
 	for _, k := range []string{"not-base64-SECRETVALUE!", "U0VDUkVUVkFMVUU="} {
-		err := a.SetManualKey(k)
+		err := validKey(k)
 		if err == nil || strings.Contains(err.Error(), k) || strings.Contains(err.Error(), "SECRET") {
-			t.Fatalf("SetManualKey(%q) err = %v", k, err)
+			t.Fatalf("validKey(%q) err = %v", k, err)
 		}
+	}
+	if err := validKey(testKey); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestManualKeyConnectsAndPersists(t *testing.T) {
+func TestConnectWithNordKey(t *testing.T) {
 	a := newTestApp(t)
-	key, _ := throwawayKey()
-	if err := a.SetManualKey(key); err != nil {
+	a.nordKey = testKey
+	if err := a.Connect("AL#134"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Connect("AL#38"); err != nil {
-		t.Fatal(err)
-	}
-	s := a.State()
-	if s.State != "connecting" || s.KeySource != keyManual || s.Server.Name != "AL#38" {
+	if s := a.State(); s.State != "connecting" || s.Server.Name != "AL#134" || s.Server.Country != "AL" {
 		t.Fatalf("state %+v", s)
 	}
-	info, err := os.Stat(filepath.Join(a.cfg.DataDir, manualKeyFile))
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("manual key file: %v %v", info, err)
-	}
 	d, _ := a.rt.LoadDesired()
-	if !d.On || d.Server != "AL#38" {
+	if !d.On || d.Server != "AL#134" {
 		t.Fatalf("desired %+v", d)
 	}
 }
@@ -98,15 +101,14 @@ func TestRestoreWaitsWithoutRewritingDesired(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.desired, a.restorePending = want, true
-	key, _ := throwawayKey()
-	a.manualKey = key
+	a.nordKey = testKey
 
 	a.restore() // XX#1 is not in the list: stays pending
 	if got, _ := a.rt.LoadDesired(); got != want || !a.restorePending || a.rt.Status().State != router.StateDisconnected {
 		t.Fatalf("desired %+v pending %v state %s", got, a.restorePending, a.rt.Status().State)
 	}
 
-	a.desired.Server = "AL#38"
+	a.desired.Server = "AL#134"
 	a.restore()
 	if a.restorePending || a.rt.Status().State != router.StateConnecting {
 		t.Fatalf("pending %v state %s", a.restorePending, a.rt.Status().State)
@@ -124,7 +126,7 @@ func TestStateHidesExitFromOtherRoute(t *testing.T) {
 		t.Fatalf("exit from current route hidden: %+v", got)
 	}
 
-	a.setExit(ex, proxy.Route{Path: stats.PathTunnel, Server: "AL#38"})
+	a.setExit(ex, proxy.Route{Path: stats.PathTunnel, Server: "AL#134"})
 	if got := a.State().Exit; got != (web.Exit{}) {
 		t.Fatalf("exit from another route shown: %+v", got)
 	}
@@ -158,49 +160,12 @@ func TestAutoSwitchSettingDefaultsOnAndPersists(t *testing.T) {
 func TestAutoSwitchTickNeedsConnected(t *testing.T) {
 	a := newTestApp(t)
 	a.autoSwitch = true
-	a.servers = proton.ServerList{Source: "proton", Servers: []proton.Server{
+	a.servers = serverlist.List{Source: "nordvpn", Servers: []serverlist.Server{
 		{Name: "AL#38", Country: "AL", Load: 95, Available: true, EntryIP: "1.2.3.4"},
 		{Name: "AL#52", Country: "AL", Load: 10, Available: true, EntryIP: "1.2.3.5"},
 	}}
 	a.autoSwitchTick(time.Now().Add(time.Hour))
 	if a.lastAutoSwitch != nil || !a.autoSwitchAt.IsZero() || a.rt.Status().State != router.StateDisconnected {
 		t.Fatalf("switched while disconnected: %+v", a.lastAutoSwitch)
-	}
-}
-
-func TestSwitchProviderSwitchesTunnelAndPicksSameCountry(t *testing.T) {
-	a := newTestApp(t)
-	a.relays = nil
-	a.provider = providerProton
-	a.tunDNS = []netip.Addr{tunnelAddr}
-	a.restorePending = false
-	a.lastServer = "AL#38" // fallback list has Albania
-	a.nordServers = proton.ServerList{Source: "nordvpn", Servers: []proton.Server{
-		{Name: "AL#133", Country: "AL", EntryIP: "187.15.130.146", PublicKey: "uZY855vxpVSR5tCNgGrzRp2BbpIZMayutFmuvS3rjS4=", Load: 40, Score: 40, Status: 1, Available: true},
-		{Name: "AL#134", Country: "AL", EntryIP: "187.15.130.147", PublicKey: "uZY855vxpVSR5tCNgGrzRp2BbpIZMayutFmuvS3rjS4=", Load: 10, Score: 10, Status: 1, Available: true},
-		{Name: "AL#109", Country: "AL", EntryIP: "1.1.1.1", PublicKey: "uZY855vxpVSR5tCNgGrzRp2BbpIZMayutFmuvS3rjS4=", Load: 1, Score: 1, Status: 1, Available: true, SmartRouting: true},
-	}}
-	a.nordKey = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="
-	if err := a.Connect("AL#38"); err == nil || err.Error() != msgNoKey {
-		// No Proton key in tests; pretend the VPN was on via restorePending below.
-		t.Logf("connect: %v", err)
-	}
-	old := a.tun
-	// Mark the VPN as wanted so the switch reconnects.
-	a.rt.Reserve(tunnel.Peer{Name: "AL#38"})
-	if err := a.switchProvider(providerNord, ""); err != nil {
-		t.Fatal(err)
-	}
-	if a.tun == old || a.provider != providerNord || !a.restorePending || a.pendingCountry != "Albania" && a.pendingCountry != "AL" {
-		t.Fatalf("tun swapped %v provider %s pending %v country %q", a.tun != old, a.provider, a.restorePending, a.pendingCountry)
-	}
-	a.pendingCountry = "AL"
-	a.restore()
-	st := a.rt.Status()
-	if st.Peer.Name != "AL#134" {
-		t.Fatalf("must pick the least loaded physical server in the same country, got %+v", st)
-	}
-	if src, _ := a.keyLocked(); src != keyNord {
-		t.Fatalf("key source %s", src)
 	}
 }
