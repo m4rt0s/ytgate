@@ -38,6 +38,37 @@ type demo struct {
 	priority []string
 	nord     bool // NordVPN token saved
 	dns      web.DNSServer
+	home     web.AdGuardHome
+}
+
+// setAdGuardHome fakes AdGuard Home: password "bad" is rejected.
+func (d *demo) setAdGuardHome(enabled bool, url, user, password, ip string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !enabled {
+		d.home.Enabled, d.home.OK, d.home.Err = false, false, ""
+		return nil
+	}
+	switch {
+	case url == "":
+		return web.UserError(http.StatusBadRequest, "Escribe la dirección de AdGuard Home, por ejemplo http://192.168.0.3.")
+	case password == "bad":
+		return web.UserError(http.StatusBadRequest, "AdGuard Home rechaza el usuario o la contraseña.")
+	case password == "" && !d.home.HasPassword:
+		return web.UserError(http.StatusBadRequest, "Escribe el usuario y la contraseña de AdGuard Home.")
+	}
+	if ip == "" {
+		ip = "192.168.0.5"
+	}
+	d.home = web.AdGuardHome{Enabled: true, URL: url, User: user, HasPassword: true, IP: ip}
+	time.AfterFunc(time.Second, func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.home.Enabled {
+			d.home.OK, d.home.LastSync, d.home.LastWrite = true, time.Now(), time.Now()
+		}
+	})
+	return nil
 }
 
 // Fake AdGuard DNS account: the key "bad" is rejected.
@@ -99,7 +130,8 @@ func main() {
 			d.mu.Unlock()
 			return nil
 		},
-		SetDNSServer: d.setDNSServer,
+		SetDNSServer:   d.setDNSServer,
+		SetAdGuardHome: d.setAdGuardHome,
 		DNSServers: func(key string) ([]web.DNSServerOption, error) {
 			if key == "bad" {
 				return nil, web.UserError(http.StatusBadRequest, "AdGuard DNS rechaza la API key.")
@@ -205,6 +237,7 @@ func (d *demo) State() web.State {
 	st.Server = web.Server{Name: d.server.Name, Country: d.server.Country, City: d.server.City}
 	st.Nord.LoggedIn = d.nord
 	st.DNSServer = d.dns
+	st.AdGuardHome = d.home
 	if d.dns.OK && d.relays {
 		st.DNSServer.Relay = "203.0.113.12"
 	}

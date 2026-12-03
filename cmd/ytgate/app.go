@@ -50,7 +50,8 @@ type app struct {
 	tun    *tunnel.Tunnel
 	rt     *router.Router
 	relays *relay.Pool
-	dns    *adguard.Syncer // active relay → DNS server for devices away from home
+	dns    *adguard.Syncer     // active relay → AdGuard DNS for devices away from home
+	home   *adguard.HomeSyncer // AdGuard Home rewrites → YTGate, for the LAN
 
 	geoKick     chan struct{} // buffered(1): schedule an exit check soon
 	serversKick chan struct{} // buffered(1): fetch the server list now
@@ -206,11 +207,12 @@ func (a *app) State() web.State {
 			}
 			return &web.AutoSwitch{From: r.From, To: r.To, FromLoad: r.FromLoad, ToLoad: r.ToLoad, At: r.At}
 		}(),
-		Relays:    a.relayState(),
-		KeepVPN:   a.keepVPN,
-		Nord:      web.NordAccount{LoggedIn: a.nordKey != "", Error: a.nordErr},
-		Priority:  append([]string(nil), a.priority...),
-		DNSServer: a.dnsServerState(),
+		Relays:      a.relayState(),
+		KeepVPN:     a.keepVPN,
+		Nord:        web.NordAccount{LoggedIn: a.nordKey != "", Error: a.nordErr},
+		Priority:    append([]string(nil), a.priority...),
+		DNSServer:   a.dnsServerState(),
+		AdGuardHome: a.adguardHomeState(),
 	}
 }
 

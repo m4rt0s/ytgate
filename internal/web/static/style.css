@@ -1063,9 +1063,13 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
 .dns { display: grid; gap: 14px; align-content: start; }
 .dns h2 { margin-bottom: 0; }
 .pick-opt:disabled { cursor: not-allowed; opacity: 0.55; }
-.pick-opt[aria-checked="true"] { border-color: var(--vpn); box-shadow: inset 0 0 0 1px var(--vpn); background: var(--surface); }
-.pick-mark[data-kind="adguard-dns"] { background: #68bc71; }
-.pick-mark[data-kind="adguard-home"] { background: var(--ink-3); }
+.pick-opt[aria-pressed="true"], .pick-opt[aria-checked="true"] { border-color: var(--vpn); box-shadow: inset 0 0 0 1px var(--vpn); background: var(--surface); }
+.pick-mark[data-kind="adguard-home"] { background: #68bc71; }
+.pick-mark[data-kind="adguard-dns"] { background: #3f8fd2; }
+.field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 12px; }
+.dns-tag { margin-left: 6px; font-size: 0.6875rem; font-weight: 650; padding: 2px 7px; border-radius: 999px; background: var(--vpn-soft); color: var(--vpn); vertical-align: 2px; }
+.dns-tag[data-tone="warn"] { background: var(--warn-bg); color: var(--warn-ink); }
+.dns .list-head, .prio-help .list-head { margin-top: 6px; }
 .field-row { display: flex; gap: 8px; align-items: stretch; }
 .field-row input { flex: 1 1 auto; min-width: 0; }
 .field-row .btn { flex: none; }

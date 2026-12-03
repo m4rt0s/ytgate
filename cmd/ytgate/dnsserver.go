@@ -22,6 +22,28 @@ func newDNSSync(st store.Store, pool *relay.Pool) *adguard.Syncer {
 	return &adguard.Syncer{Active: pool.Active, Store: st, Exact: exact, Suffixes: suffixes}
 }
 
+// newHomeSync builds the sync of AdGuard Home's rewrites to YTGate's own
+// address, for every proxied domain. It runs on its own goroutine.
+func newHomeSync(st store.Store, allowed []string) *adguard.HomeSyncer {
+	return &adguard.HomeSyncer{Store: st, Domains: adguard.HomeDomains(allowed)}
+}
+
+func (a *app) adguardHomeState() web.AdGuardHome {
+	if a.home == nil {
+		return web.AdGuardHome{}
+	}
+	s, c := a.home.Status(), a.home.Config()
+	return web.AdGuardHome{Enabled: c.Enabled, URL: c.URL, User: c.User, HasPassword: s.HasKey, IP: c.IP,
+		OK: s.OK, LastSync: s.LastSync, LastWrite: s.LastWrite, Err: s.Err, Errors: s.Errors}
+}
+
+// SetAdGuardHome saves the AdGuard Home settings from the web.
+func (a *app) SetAdGuardHome(enabled bool, url, user, password, ip string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), dnsServerTimeout)
+	defer cancel()
+	return dnsUserErr(a.home.SetConfig(ctx, enabled, url, user, password, ip))
+}
+
 // dnsServerState is the sync status for the UI and /metrics.
 func (a *app) dnsServerState() web.DNSServer {
 	if a.dns == nil {

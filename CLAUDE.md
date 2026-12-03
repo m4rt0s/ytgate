@@ -34,7 +34,7 @@ directly (and the UI says so in orange).
 | `internal/relay` | relay pool: DoH discovery, TLS health checks, speed/country/CAPTCHA measurement, single active relay |
 | `internal/nordvpn` | NordVPN API: access token → NordLynx key, WireGuard server list and loads |
 | `internal/serverlist` | the server list type and `Fastest` (lowest load, never a virtual location) |
-| `internal/adguard` | keeps the active relay in an AdGuard DNS server's user rules (block between `! ytgate:begin` and `! ytgate:end`) for devices away from home |
+| `internal/adguard` | AdGuard sync: an AdGuard DNS server's user rules point at the active relay (block between `! ytgate:begin` and `! ytgate:end`, devices away from home); AdGuard Home's DNS rewrites point at YTGate's own IP (`home.go`, the LAN) |
 | `internal/geo` | exit check: Cloudflare `/cdn-cgi/trace` + YouTube's `INNERTUBE_CONTEXT_GL` |
 | `internal/stats` | traffic per path/client, 14-day history (`stats.json`) |
 | `internal/store` | JSON files in `DATA_DIR` (0600 in a 0700 dir) |
@@ -73,6 +73,12 @@ directly (and the UI says so in orange).
   re-checks every 5 min and does not empty the block during the first 2 min
   after a start. The syncer runs on its own goroutine and never takes
   `app.mu`.
+- **AdGuard Home sync** (same tab, `adguardhome.json` with the password):
+  every proxied suffix and `*.` suffix in AdGuard Home's DNS rewrites (all
+  clients) answers YTGate's IP (detected from the route to AdGuard Home if
+  left empty). Only entries for those domains are touched; it re-checks every
+  5 min, turns the global rewrites switch on, and removes its entries when
+  turned off.
 - Proton VPN was removed; leftover `session.json`, `keys.json`,
   `manualkey.json` and `provider.json` in `DATA_DIR` are ignored.
 

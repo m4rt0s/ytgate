@@ -134,6 +134,10 @@ func run() error {
 	if err := a.dns.Load(); err != nil {
 		log.Printf("load dns server settings: %v", err)
 	}
+	a.home = newHomeSync(st, cfg.AllowedDomains)
+	if err := a.home.Load(); err != nil {
+		log.Printf("load adguard home settings: %v", err)
+	}
 	eg.rt, eg.pool = a.rt, a.relays
 	px.Route = eg.Route
 
@@ -181,6 +185,7 @@ func run() error {
 	go a.relayLoop(ctx)
 	go a.measureLoop(ctx)
 	go a.dns.Run(ctx)
+	go a.home.Run(ctx)
 	if cfg.RelayDoH != "" {
 		go a.discoverLoop(ctx, cfg.RelayDoH)
 	}
@@ -209,20 +214,21 @@ func serve(name string, fn func() error) {
 
 func (a *app) deps() web.Deps {
 	return web.Deps{
-		State:         a.State,
-		Snapshot:      a.stats.Snapshot,
-		Days:          a.stats.Days,
-		Servers:       a.Servers,
-		Connect:       a.Connect,
-		Disconnect:    a.Disconnect,
-		SetAutoSwitch: a.SetAutoSwitch,
-		SetRelays:     a.SetRelays,
-		SetKeepVPN:    a.SetKeepVPN,
-		SetPriority:   a.SetPriority,
-		NordLogin:     a.NordLogin,
-		NordLogout:    a.NordLogout,
-		SetDNSServer:  a.SetDNSServer,
-		DNSServers:    a.DNSServers,
-		Version:       buildVersion(),
+		State:          a.State,
+		Snapshot:       a.stats.Snapshot,
+		Days:           a.stats.Days,
+		Servers:        a.Servers,
+		Connect:        a.Connect,
+		Disconnect:     a.Disconnect,
+		SetAutoSwitch:  a.SetAutoSwitch,
+		SetRelays:      a.SetRelays,
+		SetKeepVPN:     a.SetKeepVPN,
+		SetPriority:    a.SetPriority,
+		NordLogin:      a.NordLogin,
+		NordLogout:     a.NordLogout,
+		SetDNSServer:   a.SetDNSServer,
+		DNSServers:     a.DNSServers,
+		SetAdGuardHome: a.SetAdGuardHome,
+		Version:        buildVersion(),
 	}
 }

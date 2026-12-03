@@ -1030,10 +1030,20 @@ $('nord-logout').addEventListener('click', (e) => {
   });
 });
 
-// ---------- DNS server for devices away from home ----------
+// ---------- DNS servers: AdGuard Home (LAN) and AdGuard DNS (away) ----------
 
-let dnsKind = null; // kind picked but not saved yet (null = the saved one)
-let dnsListed = false; // the server list has been loaded once
+let dnsView = null; // card whose form is open (null = pick from what is set up)
+let dnsListed = false; // the AdGuard DNS server list has been loaded once
+let homeFilled = false; // the AdGuard Home form got the saved values once
+
+// homeLine describes the AdGuard Home sync for its status box.
+function homeLine(h) {
+  if (!h.enabled) return null;
+  if (h.err) return { tone: 'warn', text: `AdGuard Home: ${h.err} Se reintenta solo.` };
+  const t = when(h.lastSync);
+  if (!t) return { tone: 'idle', text: 'AdGuard Home: sincronizando…' };
+  return { tone: 'ok', text: `AdGuard Home manda YouTube a ${h.ip} (comprobado ${ago(t)}).` };
+}
 
 // dnsLine describes the sync for the status boxes: text and tone.
 function dnsLine(d) {
@@ -1049,9 +1059,33 @@ function dnsLine(d) {
 
 function renderDNS(s) {
   const d = s.dnsServer || {};
-  const kind = dnsKind ?? d.kind;
-  for (const b of document.querySelectorAll('.dns-opt')) b.setAttribute('aria-checked', String(b.dataset.kind === kind));
+  const h = s.adguardHome || {};
+  const kind = dnsView ?? (h.enabled || !d.kind ? 'adguard-home' : 'adguard-dns');
+  const state = { 'adguard-home': h.enabled ? (h.err ? 'error' : 'activo') : '', 'adguard-dns': d.kind ? (d.err ? 'error' : 'activo') : '' };
+  for (const b of document.querySelectorAll('.dns-opt')) {
+    b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+    const tag = b.querySelector('.dns-tag');
+    const st = state[b.dataset.kind];
+    tag.hidden = !st;
+    tag.dataset.tone = st === 'error' ? 'warn' : 'ok';
+    setText(tag, st);
+  }
   $('dns-form').hidden = kind !== 'adguard-dns';
+  $('home-form').hidden = kind !== 'adguard-home';
+  $('home-pass').placeholder = h.hasPassword ? 'Guardada (vacía = mantenerla)' : '';
+  $('home-off').hidden = !h.enabled;
+  if (!homeFilled && (h.url || h.user)) {
+    homeFilled = true;
+    $('home-url').value = h.url || '';
+    $('home-user').value = h.user || '';
+    $('home-ip').value = h.ip || '';
+  }
+  const hl = homeLine(h);
+  $('home-status').hidden = !hl || kind !== 'adguard-home';
+  if (hl) {
+    $('home-status').dataset.tone = hl.tone;
+    setText($('home-status'), hl.text);
+  }
   $('dns-key').placeholder = d.hasKey ? 'Guardada (vacía = mantenerla)' : 'Pega la API key';
   $('dns-off').hidden = !d.kind;
 
@@ -1066,14 +1100,14 @@ function renderDNS(s) {
 
   const line = dnsLine(d);
   for (const p of [$('dns-status'), $('relays-dns')]) {
-    p.hidden = !line;
+    p.hidden = !line || (p.id === 'dns-status' && kind !== 'adguard-dns');
     if (!line) continue;
     p.dataset.tone = line.tone;
     setText(p, line.text);
   }
-  if (!d.kind) badge($('tb-dns'), '', '');
-  else if (d.err) badge($('tb-dns'), 'error', 'warn');
-  else badge($('tb-dns'), d.relay ? 'activo' : '', d.relay ? 'ok' : '');
+  if (d.err || h.err) badge($('tb-dns'), 'error', 'warn');
+  else if (d.kind || h.enabled) badge($('tb-dns'), 'activo', 'ok');
+  else badge($('tb-dns'), '', '');
 }
 
 async function loadDNSServers(apiKey, quiet) {
@@ -1100,10 +1134,9 @@ async function loadDNSServers(apiKey, quiet) {
 
 for (const b of document.querySelectorAll('.dns-opt')) {
   b.addEventListener('click', () => {
-    if (b.disabled) return;
-    dnsKind = b.dataset.kind;
+    dnsView = b.dataset.kind;
     if (current) renderDNS(current);
-    $('dns-key').focus();
+    (dnsView === 'adguard-dns' ? $('dns-key') : $('home-url')).focus();
   });
 }
 
@@ -1119,7 +1152,6 @@ $('dns-form').addEventListener('submit', (e) => {
   run(form.querySelector('button[type=submit]'), async () => {
     await post('api/dns-server', { kind: 'adguard-dns', apiKey: key.value.trim(), serverId: $('dns-server').value });
     key.value = '';
-    dnsKind = null;
     toast('Guardado. YTGate escribe la regla en unos segundos.');
     await refreshState();
   }, (err) => showFormError(form, err));
@@ -1128,8 +1160,32 @@ $('dns-form').addEventListener('submit', (e) => {
 $('dns-off').addEventListener('click', (e) => {
   run(e.currentTarget, async () => {
     await post('api/dns-server', { kind: '' });
-    dnsKind = null;
     toast('Sincronización desactivada. YTGate quita su bloque de reglas.');
+    await refreshState();
+  });
+});
+
+$('home-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const pass = $('home-pass');
+  showFormError(form, null);
+  run(form.querySelector('button[type=submit]'), async () => {
+    await post('api/adguard-home', {
+      enabled: true, url: $('home-url').value.trim(), user: $('home-user').value.trim(),
+      password: pass.value, ip: $('home-ip').value.trim(),
+    });
+    pass.value = '';
+    homeFilled = false;
+    toast('Guardado. YTGate escribe las reescrituras en unos segundos.');
+    await refreshState();
+  }, (err) => showFormError(form, err));
+});
+
+$('home-off').addEventListener('click', (e) => {
+  run(e.currentTarget, async () => {
+    await post('api/adguard-home', { enabled: false });
+    toast('AdGuard Home desactivado. YTGate quita sus reescrituras.');
     await refreshState();
   });
 });

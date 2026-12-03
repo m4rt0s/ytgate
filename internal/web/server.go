@@ -44,7 +44,23 @@ type State struct {
 	// always last.
 	Priority []string `json:"priority"`
 
-	DNSServer DNSServer `json:"dnsServer"`
+	DNSServer   DNSServer   `json:"dnsServer"`
+	AdGuardHome AdGuardHome `json:"adguardHome"`
+}
+
+// AdGuardHome is the LAN AdGuard Home whose DNS rewrites YTGate keeps
+// pointing at itself. The password is never sent back.
+type AdGuardHome struct {
+	Enabled     bool      `json:"enabled"`
+	URL         string    `json:"url"`
+	User        string    `json:"user"`
+	HasPassword bool      `json:"hasPassword"`
+	IP          string    `json:"ip"` // YTGate's address the rewrites answer with
+	OK          bool      `json:"ok"`
+	LastSync    time.Time `json:"lastSync"`
+	LastWrite   time.Time `json:"lastWrite"`
+	Err         string    `json:"err"`
+	Errors      int       `json:"-"` // failed syncs since start; /metrics only
 }
 
 // DNSServer is the DNS server YTGate keeps pointed at the active relay, for
@@ -143,6 +159,9 @@ type Deps struct {
 	NordLogout    func() error
 	SetDNSServer  func(kind, apiKey, serverID string) error      // nil = no DNS server sync
 	DNSServers    func(apiKey string) ([]DNSServerOption, error) // "" = the saved key
+	// SetAdGuardHome turns the LAN rewrites on or off; empty password = saved
+	// one, empty ip = detect it. nil = not available.
+	SetAdGuardHome func(enabled bool, url, user, password, ip string) error
 
 	Version string // build version for /metrics ("" = dev)
 }
@@ -206,6 +225,15 @@ func Handler(d Deps) http.Handler {
 			return userError{http.StatusNotFound, msgFailed}
 		}
 		return d.SetDNSServer(in.Kind, in.APIKey, in.ServerID)
+	}))
+	mux.HandleFunc("POST /api/adguard-home", action(func(in struct {
+		Enabled                 *bool
+		URL, User, Password, IP string
+	}) error {
+		if d.SetAdGuardHome == nil || in.Enabled == nil {
+			return userError{http.StatusBadRequest, msgBadRequest}
+		}
+		return d.SetAdGuardHome(*in.Enabled, in.URL, in.User, in.Password, in.IP)
 	}))
 	mux.HandleFunc("POST /api/dns-server/servers", func(w http.ResponseWriter, r *http.Request) {
 		if d.DNSServers == nil {

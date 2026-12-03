@@ -64,15 +64,34 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	m.family("keep_vpn", "gauge", "1 if the VPN stays connected while a relay works.")
 	m.sample("keep_vpn", nil, boolf(st.KeepVPN))
+	type syncRow struct {
+		kind string
+		ok   bool
+		last time.Time
+		errs int
+	}
+	var syncs []syncRow
 	if ds := st.DNSServer; ds.Kind != "" {
-		m.family("adguard_sync_success", "gauge", "1 if the last sync of the active relay into the DNS server worked.")
-		m.sample("adguard_sync_success", labels{"kind", ds.Kind}, boolf(ds.OK))
-		if !ds.LastSync.IsZero() {
-			m.family("adguard_sync_last_timestamp_seconds", "gauge", "Unix time of the last good sync into the DNS server.")
-			m.sample("adguard_sync_last_timestamp_seconds", nil, float64(ds.LastSync.Unix()))
+		syncs = append(syncs, syncRow{ds.Kind, ds.OK, ds.LastSync, ds.Errors})
+	}
+	if h := st.AdGuardHome; h.Enabled {
+		syncs = append(syncs, syncRow{"adguard-home", h.OK, h.LastSync, h.Errors})
+	}
+	if len(syncs) > 0 {
+		m.family("adguard_sync_success", "gauge", "1 if the last sync into AdGuard (DNS: active relay; Home: YTGate's IP) worked.")
+		for _, r := range syncs {
+			m.sample("adguard_sync_success", labels{"kind", r.kind}, boolf(r.ok))
 		}
-		m.family("adguard_sync_errors_total", "counter", "Failed syncs into the DNS server since start.")
-		m.sample("adguard_sync_errors_total", nil, float64(ds.Errors))
+		m.family("adguard_sync_last_timestamp_seconds", "gauge", "Unix time of the last good sync into AdGuard.")
+		for _, r := range syncs {
+			if !r.last.IsZero() {
+				m.sample("adguard_sync_last_timestamp_seconds", labels{"kind", r.kind}, float64(r.last.Unix()))
+			}
+		}
+		m.family("adguard_sync_errors_total", "counter", "Failed syncs into AdGuard since start.")
+		for _, r := range syncs {
+			m.sample("adguard_sync_errors_total", labels{"kind", r.kind}, float64(r.errs))
+		}
 	}
 	rs := st.Relays
 	m.family("relay_enabled", "gauge", "1 if SNI relays are enabled.")

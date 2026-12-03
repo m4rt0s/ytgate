@@ -177,18 +177,46 @@
 
   <div role="tabpanel" id="panel-dns" class="panel panel-split" aria-labelledby="tab-dns" hidden>
     <section class="dns" aria-labelledby="h-dns">
-      <h2 id="h-dns">Servidor DNS para fuera de casa</h2>
-      <p class="note">Los dispositivos que usan este servidor DNS fuera de casa van a YouTube por el mismo relay que la casa. YTGate cambia la regla cuando cambia el relay; sin relay que funcione, salen directos.</p>
-      <div class="pick-grid" role="radiogroup" aria-label="Tipo de servidor DNS">
-        <button type="button" role="radio" class="pick-opt dns-opt" data-kind="adguard-dns" aria-checked="false">
-          <span class="pick-mark" data-kind="adguard-dns" aria-hidden="true">A</span>
-          <span class="pick-text"><span class="pick-name">AdGuard DNS</span><span class="pick-meta">El servicio en la nube, con una API key</span></span>
-        </button>
-        <button type="button" role="radio" class="pick-opt dns-opt" data-kind="adguard-home" aria-checked="false" disabled>
+      <h2 id="h-dns">Servidor DNS</h2>
+      <p class="note">YTGate mantiene tu servidor DNS apuntando adonde toca: AdGuard Home, en casa, manda YouTube a YTGate; AdGuard DNS, fuera de casa, al relay que use la casa. Puedes usar los dos.</p>
+      <div class="pick-grid" role="group" aria-label="Servidor DNS que configurar">
+        <button type="button" class="pick-opt dns-opt" data-kind="adguard-home" aria-pressed="false">
           <span class="pick-mark" data-kind="adguard-home" aria-hidden="true">H</span>
-          <span class="pick-text"><span class="pick-name">AdGuard Home</span><span class="pick-meta">Próximamente</span></span>
+          <span class="pick-text"><span class="pick-name">AdGuard Home <span class="dns-tag" hidden></span></span><span class="pick-meta">En casa: YouTube a la IP de YTGate</span></span>
+        </button>
+        <button type="button" class="pick-opt dns-opt" data-kind="adguard-dns" aria-pressed="false">
+          <span class="pick-mark" data-kind="adguard-dns" aria-hidden="true">A</span>
+          <span class="pick-text"><span class="pick-name">AdGuard DNS <span class="dns-tag" hidden></span></span><span class="pick-meta">Fuera de casa: YouTube al relay activo</span></span>
         </button>
       </div>
+
+      <form id="home-form" class="form" hidden>
+        <div class="field">
+          <label for="home-url">Dirección de AdGuard Home</label>
+          <input id="home-url" name="url" type="text" inputmode="url" placeholder="http://192.168.0.3" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="field-pair">
+          <div class="field">
+            <label for="home-user">Usuario</label>
+            <input id="home-user" name="user" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="home-pass">Contraseña</label>
+            <input id="home-pass" name="password" type="password" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="home-ip">IP de YTGate</label>
+          <input id="home-ip" name="ip" type="text" inputmode="decimal" placeholder="vacía = la detecta" autocomplete="off" spellcheck="false">
+          <p class="hint">Las reescrituras de AdGuard Home (para todos los dispositivos) mandarán YouTube, miniaturas incluidas, a esta IP. YTGate solo toca las de sus dominios.</p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-go">Guardar y sincronizar</button>
+          <button type="button" id="home-off" class="link-btn" hidden>Desactivar</button>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+      <p id="home-status" class="dns-status" hidden></p>
 
       <form id="dns-form" class="form" hidden>
         <div class="field">
@@ -216,12 +244,16 @@
     </section>
     <section class="prio-help" aria-labelledby="h-dns-help">
       <h2 id="h-dns-help">Cómo funciona</h2>
+      <h3 class="list-head">AdGuard Home</h3>
       <ul class="prio-rules">
-        <li>Los vídeos de YouTube van firmados para la IP que pide la página: la web y el vídeo tienen que salir por el mismo relay. Por eso el móvil usa el mismo que la casa.</li>
-        <li>Se reescriben solo los nombres que reenvía el relay (www, m, la API y <code>googlevideo.com</code>). Miniaturas y avatares salen directos.</li>
-        <li>Las peticiones IPv6 de esos nombres quedan vacías, así que nada se salta el relay.</li>
-        <li>Sin relay que funcione, el bloque queda vacío y YouTube sale directo, como sin YTGate.</li>
-        <li>Si YTGate no puede escribir, lo reintenta solo y lo avisa aquí y en la pestaña Relays.</li>
+        <li>YTGate crea en «Reescrituras DNS» cada dominio de YouTube y sus subdominios hacia su IP, para todos los dispositivos de la casa.</li>
+        <li>Si alguien los cambia o borra, los vuelve a poner en unos minutos. Al desactivarlo, los quita.</li>
+      </ul>
+      <h3 class="list-head">AdGuard DNS</h3>
+      <ul class="prio-rules">
+        <li>La web y el vídeo de YouTube tienen que salir por la misma IP: el móvil usa el mismo relay que la casa.</li>
+        <li>Solo se reescriben los nombres que reenvía el relay; miniaturas y avatares salen directos. Las peticiones IPv6 de esos nombres quedan vacías.</li>
+        <li>Sin relay que funcione, el bloque queda vacío y YouTube sale directo.</li>
       </ul>
     </section>
   </div>
