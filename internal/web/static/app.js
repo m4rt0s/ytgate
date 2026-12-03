@@ -601,10 +601,6 @@ function selectCountry(country, byUser) {
   renderServers();
 }
 
-const FEATURES = [
-  ['p2p', 'i-p2p', 'P2P'],
-];
-
 function svgIcon(id, label) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -652,7 +648,6 @@ function renderServers() {
   const cur = all.find((s) => s.name === curName);
   if (cur && !shown.includes(cur)) shown = [cur, ...shown.slice(0, VISIBLE - 1)];
 
-  const used = new Set();
   const items = shown.map((s) => {
     const li = el('li', 'srv-item');
     li.dataset.name = s.name;
@@ -662,13 +657,6 @@ function renderServers() {
     const main = el('span', 'srv-main');
     const name = el('span', 'srv-name');
     name.append(el('span', 'sr-only srv-verb', 'Conectar a '), s.name);
-    const feats = FEATURES.filter(([k]) => s[k]);
-    feats.forEach(([k]) => used.add(k));
-    if (feats.length) {
-      const f = el('span', 'srv-feats');
-      f.append(...feats.map(([, id, label]) => svgIcon(id, label)));
-      name.append(f);
-    }
     const city = el('span', 'srv-city', s.city || '');
     main.append(name, city);
     btn.append(main);
@@ -686,6 +674,8 @@ function renderServers() {
         load.append(el('span', 'srv-unknown', 'sin dato'));
       }
       btn.append(load);
+    } else {
+      btn.append(el('span'));
     }
     const tail = el('span', 'srv-tail');
     tail.append(el('span', 'srv-badge', 'En uso'), svgIcon('i-go'));
@@ -703,14 +693,6 @@ function renderServers() {
   setText(more, showAll ? 'Mostrar menos' : `Ver los ${all.length} servidores`);
   more.setAttribute('aria-expanded', String(showAll));
 
-  const legend = $('legend');
-  const feats = FEATURES.filter(([k]) => used.has(k));
-  legend.hidden = !feats.length;
-  legend.replaceChildren(...feats.map(([, id, label]) => {
-    const s = el('span');
-    s.append(svgIcon(id), label);
-    return s;
-  }));
   markCurrentServer();
 }
 
