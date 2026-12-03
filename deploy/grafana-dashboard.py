@@ -16,6 +16,8 @@ def T(expr,legend="",instant=False):
     t={"expr":expr,"legendFormat":legend}
     if instant: t.update(instant=True,range=False)
     return t
+def merge(a,b):
+    out=dict(a); out.update(b); return out
 def statname(color="text"):
     return {"options":{"reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":False},"textMode":"name","colorMode":"background" if color!="text" else "none","graphMode":"none","justifyMode":"center"},
             "fieldConfig":{"defaults":{"color":{"mode":"fixed","fixedColor":color}},"overrides":[]}}
@@ -35,20 +37,25 @@ panels=[
      {"matcher":{"id":"byName","options":"disconnected"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"red"}},{"id":"displayName","value":"Desconectada"}]},
      {"matcher":{"id":"byName","options":"standby"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"#5c6fd6"}},{"id":"displayName","value":"En reserva"}]}]}),
  P("stat","Servidor",8,0,4,4,[T('ytgate_vpn_server_info','{{server}} · {{city}}',True)],**statname()),
- P("stat","País (Cloudflare)",12,0,3,4,[T('ytgate_exit_info','{{geo_country}}',True)],**statname()),
- P("stat","IP de salida",15,0,3,4,[T('ytgate_exit_info','{{ip}}',True)],**statname()),
+ P("stat","País (VPN o directo)",12,0,3,4,[T('ytgate_exit_info and on() (ytgate_exit_path{path="relay"} == 0)','{{geo_country}}',True),
+   T('ytgate_exit_path{path="relay"} == 1','por relay',True)],
+   **merge(statname(),{"fieldConfig":{"defaults":{"noValue":"por relay","color":{"mode":"fixed","fixedColor":"text"}},"overrides":[]}})),
+ P("stat","Relay o IP de salida",15,0,3,4,[
+   T('ytgate_relay_active == 1 and on() (ytgate_exit_path{path="relay"} == 1)','{{relay}}',True),
+   T('ytgate_exit_info and on() (ytgate_exit_path{path="relay"} == 0)','{{ip}}',True)],**statname()),
  P("stat","Carga del servidor",18,0,3,4,[T('ytgate_vpn_server_load_percent','',True)],
    options={"reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":False},"colorMode":"value","graphMode":"none","textMode":"value"},
    fieldConfig={"defaults":{"unit":"percent","min":0,"max":100,"thresholds":{"mode":"absolute","steps":[{"color":"green","value":None},{"color":"yellow","value":60},{"color":"red","value":80}]}},"overrides":[]}),
  P("stat","Último handshake",21,0,3,4,[T('ytgate_handshake_age_seconds','',True)],
    options={"reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":False},"colorMode":"value","graphMode":"none","textMode":"value"},
-   fieldConfig={"defaults":{"unit":"s","decimals":0,"thresholds":{"mode":"absolute","steps":[{"color":"green","value":None},{"color":"yellow","value":150},{"color":"red","value":180}]}},"overrides":[]}),
+   fieldConfig={"defaults":{"unit":"s","decimals":0,"noValue":"—","thresholds":{"mode":"absolute","steps":[{"color":"green","value":None},{"color":"yellow","value":150},{"color":"red","value":180}]}},"overrides":[]}),
  P("timeseries","Tráfico de YouTube",0,4,16,9,[
    T('sum by (path) (rate(ytgate_traffic_bytes_total{direction="rx"}[2m])) * 8','Bajada {{path}}'),
    T('sum by (path) (rate(ytgate_traffic_bytes_total{direction="tx"}[2m])) * -8','Subida {{path}}')],
    fieldConfig={"defaults":{"unit":"bps","custom":{"fillOpacity":15,"lineWidth":1,"showPoints":"never"}},"overrides":[
      {"matcher":{"id":"byRegexp","options":".*vpn"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"#2bb39b"}}]},
-     {"matcher":{"id":"byRegexp","options":".*direct"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"#e8722e"}}]}]},
+     {"matcher":{"id":"byRegexp","options":".*direct"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"#e8722e"}}]},
+     {"matcher":{"id":"byRegexp","options":".*relay"},"properties":[{"id":"color","value":{"mode":"fixed","fixedColor":"#5c6fd6"}}]}]},
    options={"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}),
  P("stat","Hoy",16,4,8,9,[
    T('sum by (path) (increase(ytgate_traffic_bytes_total{direction="rx"}[24h]))','{{path}}',True)],
