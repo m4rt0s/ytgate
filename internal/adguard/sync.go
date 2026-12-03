@@ -25,6 +25,10 @@ const (
 	retryMin       = 10 * time.Second
 	retryMax       = 5 * time.Minute
 	callTimeout    = 30 * time.Second
+	// After a start the relay pool needs a few probes before any relay is
+	// usable: an empty block written meanwhile would cut whatever the
+	// devices away from home are watching. Wait this long for a relay first.
+	defaultStartGrace = 2 * time.Minute
 )
 
 // Texts shown in the UI.
@@ -84,8 +88,12 @@ type Syncer struct {
 	HTTP     *http.Client
 	Poll     time.Duration // how often the active relay is looked at
 	Recheck  time.Duration // how often the rules are read back to catch manual edits
+	// StartGrace is how long after the first step an empty relay is not
+	// written (0 = 2 min, negative = none).
+	StartGrace time.Duration
 
-	kick chan struct{}
+	kick    chan struct{}
+	started time.Time // first step
 
 	mu        sync.Mutex
 	cfg       Config
@@ -248,6 +256,9 @@ func (s *Syncer) Run(ctx context.Context) {
 // relay changed, the recheck is due or the last attempt failed.
 func (s *Syncer) Step(ctx context.Context, now time.Time) {
 	s.mu.Lock()
+	if s.started.IsZero() {
+		s.started = now
+	}
 	if now.Before(s.nextTry) {
 		s.mu.Unlock()
 		return
@@ -283,6 +294,9 @@ func (s *Syncer) Step(ctx context.Context, now time.Time) {
 	relay := s.Active()
 	if fresh && relay == lastRelay {
 		return
+	}
+	if relay == "" && s.starting(now) {
+		return // the pool may not have probed the relays yet
 	}
 	wrote, err := s.write(ctx, cur, relay)
 	if err != nil {
@@ -347,6 +361,17 @@ func (s *Syncer) removeBlock(ctx context.Context, t target) error {
 	}
 	log.Printf("dns server: block removed")
 	return c.SetRules(ctx, t.server, UserRules{Enabled: cur.Enabled, Rules: next})
+}
+
+// starting reports whether now is still within StartGrace of the first step.
+func (s *Syncer) starting(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.StartGrace
+	if g == 0 {
+		g = defaultStartGrace
+	}
+	return g > 0 && now.Sub(s.started) < g
 }
 
 func (s *Syncer) failed(err error, now time.Time) {

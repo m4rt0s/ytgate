@@ -181,8 +181,9 @@ func newSyncer(t *testing.T, f *fakeAPI, active *string) *Syncer {
 	t.Cleanup(srv.Close)
 	var mu sync.Mutex
 	return &Syncer{
-		Active: func() string { mu.Lock(); defer mu.Unlock(); return *active },
-		Store:  &memStore{}, Exact: []string{"www.youtube.com"}, Suffixes: []string{"googlevideo.com"},
+		Active:     func() string { mu.Lock(); defer mu.Unlock(); return *active },
+		StartGrace: -1,
+		Store:      &memStore{}, Exact: []string{"www.youtube.com"}, Suffixes: []string{"googlevideo.com"},
 		Base: srv.URL, HTTP: srv.Client(),
 	}
 }
@@ -378,3 +379,31 @@ func TestLoadRestoresTheConfig(t *testing.T) {
 func (f *fakeAPI) setFail(v bool) { f.mu.Lock(); f.fail = v; f.mu.Unlock() }
 
 func (f *fakeAPI) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.puts }
+
+// After a restart no relay is usable until the pool has probed them: the
+// block written before must stay, or devices away from home lose YouTube.
+func TestStartGraceKeepsTheBlockUntilARelayIsUsable(t *testing.T) {
+	f := newFake()
+	f.rules["s1"] = &UserRules{Enabled: true, Rules: Merge([]string{"||a^"}, Block("203.0.113.10", []string{"www.youtube.com"}, nil))}
+	active := ""
+	s := newSyncer(t, f, &active)
+	s.StartGrace = 2 * time.Minute
+	ctx := context.Background()
+	s.SetConfig(ctx, KindAdGuardDNS, "k1", "s1")
+	now := time.Now()
+	s.Step(ctx, now)
+	s.Step(ctx, now.Add(time.Minute))
+	if f.count() != 0 || Relay(f.get("s1").Rules) != "203.0.113.10" {
+		t.Fatalf("emptied the block during the start grace: %v", f.get("s1").Rules)
+	}
+	active = "203.0.113.11" // a relay comes up: written at once
+	s.Step(ctx, now.Add(90*time.Second))
+	if Relay(f.get("s1").Rules) != "203.0.113.11" {
+		t.Fatalf("relay not written: %v", f.get("s1").Rules)
+	}
+	active = "" // after the grace, no relay empties the block
+	s.Step(ctx, now.Add(3*time.Minute))
+	if Relay(f.get("s1").Rules) != "" {
+		t.Fatalf("block not emptied: %v", f.get("s1").Rules)
+	}
+}
