@@ -1088,6 +1088,41 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; bor
 .pick-name { font-weight: 700; }
 .pick-meta { font-size: 0.875rem; color: var(--ink-2); }
 
+/* DNS server for devices away from home. */
+.dns { display: grid; gap: 14px; align-content: start; }
+.dns h2 { margin-bottom: 0; }
+.pick-opt:disabled { cursor: not-allowed; opacity: 0.55; }
+.pick-opt[aria-checked="true"] { border-color: var(--vpn); box-shadow: inset 0 0 0 1px var(--vpn); background: var(--surface); }
+.pick-mark[data-kind="adguard-dns"] { background: #68bc71; }
+.pick-mark[data-kind="adguard-home"] { background: var(--ink-3); }
+.field-row { display: flex; gap: 8px; align-items: stretch; }
+.field-row input { flex: 1 1 auto; min-width: 0; }
+.field-row .btn { flex: none; }
+#dns-server {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+#dns-server:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.dns-status, .dns-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--vpn-soft);
+  color: var(--vpn);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.dns-status[data-tone="warn"], .dns-note[data-tone="warn"] { background: var(--warn-bg); color: var(--warn-ink); }
+.dns-status[data-tone="idle"], .dns-note[data-tone="idle"] { background: var(--bg-2); color: var(--ink-2); }
+.dns-note a { color: inherit; }
+
 .prov-tag {
   margin-left: 6px;
   font-size: 0.6875rem;

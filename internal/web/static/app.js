@@ -333,6 +333,7 @@ function renderState(s) {
   renderRelays(s);
   renderBadges(s);
   renderPriority(s);
+  renderDNS(s);
   markCurrentServer();
 
   // Follow the server's country in the picker until the viewer picks one.
@@ -1227,6 +1228,110 @@ $('manual-form').addEventListener('submit', (e) => {
     await refreshState();
     loadServers();
   }, (err) => showFormError(form, err));
+});
+
+// ---------- DNS server for devices away from home ----------
+
+let dnsKind = null; // kind picked but not saved yet (null = the saved one)
+let dnsListed = false; // the server list has been loaded once
+
+// dnsLine describes the sync for the status boxes: text and tone.
+function dnsLine(d) {
+  if (!d.kind) return null;
+  const where = d.serverName ? `«${d.serverName}»` : 'el servidor';
+  if (d.err) return { tone: 'warn', text: `AdGuard DNS: ${d.err} Se reintenta solo.` };
+  const t = when(d.lastSync);
+  if (!t) return { tone: 'idle', text: `AdGuard DNS ${where}: sincronizando…` };
+  const since = ago(t);
+  if (!d.relay) return { tone: 'idle', text: `AdGuard DNS ${where}: sin relay que funcione, salen directos (comprobado ${since}).` };
+  return { tone: 'ok', text: `AdGuard DNS ${where} apunta al relay ${d.relay} (comprobado ${since}).` };
+}
+
+function renderDNS(s) {
+  const d = s.dnsServer || {};
+  const kind = dnsKind ?? d.kind;
+  for (const b of document.querySelectorAll('.dns-opt')) b.setAttribute('aria-checked', String(b.dataset.kind === kind));
+  $('dns-form').hidden = kind !== 'adguard-dns';
+  $('dns-key').placeholder = d.hasKey ? 'Guardada (vacía = mantenerla)' : 'Pega la API key';
+  $('dns-off').hidden = !d.kind;
+
+  const sel = $('dns-server');
+  if (d.serverId && ![...sel.options].some((o) => o.value === d.serverId)) {
+    sel.replaceChildren(new Option(d.serverName || d.serverId, d.serverId, true, true));
+  }
+  if (!dnsListed && d.hasKey && kind === 'adguard-dns') {
+    dnsListed = true;
+    loadDNSServers('', true);
+  }
+
+  const line = dnsLine(d);
+  for (const p of [$('dns-status'), $('relays-dns')]) {
+    p.hidden = !line;
+    if (!line) continue;
+    p.dataset.tone = line.tone;
+    setText(p, line.text);
+  }
+  if (!d.kind) badge($('tb-dns'), '', '');
+  else if (d.err) badge($('tb-dns'), 'error', 'warn');
+  else badge($('tb-dns'), d.relay ? 'activo' : '', d.relay ? 'ok' : '');
+}
+
+async function loadDNSServers(apiKey, quiet) {
+  const sel = $('dns-server');
+  const keep = sel.value;
+  let list;
+  try {
+    list = await post('api/dns-server/servers', { apiKey });
+  } catch (err) {
+    if (!quiet) showFormError($('dns-form'), err);
+    return;
+  }
+  showFormError($('dns-form'), null);
+  if (!Array.isArray(list) || !list.length) {
+    sel.replaceChildren(new Option('No hay servidores en la cuenta', ''));
+    return;
+  }
+  sel.replaceChildren(...list.map((v) => {
+    const n = v.devices === 1 ? '1 dispositivo' : `${v.devices} dispositivos`;
+    return new Option(`${v.name} · ${n}`, v.id);
+  }));
+  sel.value = list.some((v) => v.id === keep) ? keep : (list.find((v) => v.default) || list[0]).id;
+}
+
+for (const b of document.querySelectorAll('.dns-opt')) {
+  b.addEventListener('click', () => {
+    if (b.disabled) return;
+    dnsKind = b.dataset.kind;
+    if (current) renderDNS(current);
+    $('dns-key').focus();
+  });
+}
+
+$('dns-load').addEventListener('click', (e) => {
+  run(e.currentTarget, () => loadDNSServers($('dns-key').value.trim(), false));
+});
+
+$('dns-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const key = $('dns-key');
+  showFormError(form, null);
+  run(form.querySelector('button[type=submit]'), async () => {
+    await post('api/dns-server', { kind: 'adguard-dns', apiKey: key.value.trim(), serverId: $('dns-server').value });
+    key.value = '';
+    dnsKind = null;
+    toast('Guardado. YTGate escribe la regla en unos segundos.');
+    await refreshState();
+  }, (err) => showFormError(form, err));
+});
+
+$('dns-off').addEventListener('click', (e) => {
+  run(e.currentTarget, async () => {
+    await post('api/dns-server', { kind: '' });
+    dnsKind = null;
+    toast('Sincronización desactivada. YTGate quita su bloque de reglas.');
+    await refreshState();
+  });
 });
 
 // ---------- Settings: exit priority ----------

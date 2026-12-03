@@ -314,6 +314,12 @@ func (p *Pool) Statuses() []Status {
 	return out
 }
 
+// Forwarded returns the names the relays forward: exact hosts and domains
+// whose subdomains also count.
+func Forwarded() (exact, suffixes []string) {
+	return append([]string(nil), relayExact...), append([]string(nil), relaySuffixes...)
+}
+
 // Supports reports whether host on port goes through a relay: only TLS
 // (port 443) for the names the relays forward.
 func Supports(host, port string) bool {

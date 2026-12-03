@@ -145,6 +145,10 @@ func run() error {
 	a.rt = router.New(a.tun, direct, eg.vpnSwitched, time.Now, st)
 	a.relays = relay.New(st, relay.Dialer(direct), px.CloseAll, time.Now)
 	a.relays.SetCountries(cfg.RelayCountries)
+	a.dns = newDNSSync(st, a.relays)
+	if err := a.dns.Load(); err != nil {
+		log.Printf("load dns server settings: %v", err)
+	}
 	eg.rt, eg.pool = a.rt, a.relays
 	px.Route = eg.Route
 
@@ -192,6 +196,7 @@ func run() error {
 	go a.geoLoop(ctx)
 	go a.relayLoop(ctx)
 	go a.measureLoop(ctx)
+	go a.dns.Run(ctx)
 	if cfg.RelayDoH != "" {
 		go a.discoverLoop(ctx, cfg.RelayDoH)
 	}
@@ -238,6 +243,8 @@ func (a *app) deps() web.Deps {
 		SetPriority:   a.SetPriority,
 		NordLogin:     a.NordLogin,
 		NordLogout:    a.NordLogout,
+		SetDNSServer:  a.SetDNSServer,
+		DNSServers:    a.DNSServers,
 		Version:       buildVersion(),
 	}
 }

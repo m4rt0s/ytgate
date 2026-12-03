@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"ytgate/internal/adguard"
 	"ytgate/internal/config"
 	"ytgate/internal/geo"
 	"ytgate/internal/nordvpn"
@@ -58,6 +59,7 @@ type app struct {
 	tun    *tunnel.Tunnel
 	rt     *router.Router
 	relays *relay.Pool
+	dns    *adguard.Syncer // active relay → DNS server for devices away from home
 
 	geoKick     chan struct{} // buffered(1): schedule an exit check soon
 	serversKick chan struct{} // buffered(1): fetch the Proton list now
@@ -269,6 +271,7 @@ func (a *app) State() web.State {
 			}
 			return &web.ProviderSwitch{From: r.From, To: r.To, Reason: r.Reason, At: r.At}
 		}(),
+		DNSServer: a.dnsServerState(),
 	}
 }
 

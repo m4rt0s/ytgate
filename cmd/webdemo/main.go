@@ -42,6 +42,40 @@ type demo struct {
 	provider string
 	priority []string
 	nord     bool // NordVPN token saved
+	dns      web.DNSServer
+}
+
+// Fake AdGuard DNS account: the key "bad" is rejected.
+var demoDNSServers = []web.DNSServerOption{{ID: "s1", Name: "DNS", Default: true, Devices: 5}, {ID: "s2", Name: "Móviles", Devices: 1}}
+
+func (d *demo) setDNSServer(kind, key, server string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch {
+	case kind == "":
+		d.dns = web.DNSServer{HasKey: d.dns.HasKey}
+		return nil
+	case kind != "adguard-dns":
+		return web.UserError(http.StatusBadRequest, "Ese tipo de servidor DNS todavía no está disponible.")
+	case key == "bad":
+		return web.UserError(http.StatusBadRequest, "AdGuard DNS rechaza la API key.")
+	case key == "" && !d.dns.HasKey:
+		return web.UserError(http.StatusBadRequest, "Pega una API key de AdGuard DNS.")
+	}
+	for _, s := range demoDNSServers {
+		if s.ID == server {
+			d.dns = web.DNSServer{Kind: kind, HasKey: true, ServerID: s.ID, ServerName: s.Name}
+			time.AfterFunc(time.Second, func() {
+				d.mu.Lock()
+				defer d.mu.Unlock()
+				if d.dns.ServerID == s.ID {
+					d.dns.OK, d.dns.LastSync, d.dns.LastWrite = true, time.Now(), time.Now()
+				}
+			})
+			return nil
+		}
+	}
+	return web.UserError(http.StatusBadRequest, "Elige el servidor DNS.")
 }
 
 func main() {
@@ -85,6 +119,13 @@ func main() {
 			d.priority = order
 			d.mu.Unlock()
 			return nil
+		},
+		SetDNSServer: d.setDNSServer,
+		DNSServers: func(key string) ([]web.DNSServerOption, error) {
+			if key == "bad" {
+				return nil, web.UserError(http.StatusBadRequest, "AdGuard DNS rechaza la API key.")
+			}
+			return demoDNSServers, nil
 		},
 		NordLogin: func(string) error {
 			d.mu.Lock()
@@ -231,6 +272,10 @@ func (d *demo) State() web.State {
 	}
 	st.Server = web.Server{Name: d.server.Name, Country: d.server.Country, City: d.server.City}
 	st.Nord.LoggedIn = d.nord
+	st.DNSServer = d.dns
+	if d.dns.OK && d.relays {
+		st.DNSServer.Relay = "203.0.113.12"
+	}
 	st.Provider = d.provider
 	if st.Provider == "" {
 		st.Provider = "proton"

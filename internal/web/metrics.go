@@ -74,6 +74,16 @@ func (d Deps) metrics(w http.ResponseWriter, r *http.Request) {
 	m.sample("vpn_provider_switches_total", nil, float64(st.ProviderSwitches))
 	m.family("keep_vpn", "gauge", "1 if the VPN stays connected while a relay works.")
 	m.sample("keep_vpn", nil, boolf(st.KeepVPN))
+	if ds := st.DNSServer; ds.Kind != "" {
+		m.family("adguard_sync_success", "gauge", "1 if the last sync of the active relay into the DNS server worked.")
+		m.sample("adguard_sync_success", labels{"kind", ds.Kind}, boolf(ds.OK))
+		if !ds.LastSync.IsZero() {
+			m.family("adguard_sync_last_timestamp_seconds", "gauge", "Unix time of the last good sync into the DNS server.")
+			m.sample("adguard_sync_last_timestamp_seconds", nil, float64(ds.LastSync.Unix()))
+		}
+		m.family("adguard_sync_errors_total", "counter", "Failed syncs into the DNS server since start.")
+		m.sample("adguard_sync_errors_total", nil, float64(ds.Errors))
+	}
 	rs := st.Relays
 	m.family("relay_enabled", "gauge", "1 if SNI relays are enabled.")
 	m.sample("relay_enabled", nil, boolf(rs.Enabled))

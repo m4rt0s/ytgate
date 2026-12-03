@@ -50,6 +50,31 @@ type State struct {
 	Preferred        string          `json:"preferred"`
 	ProviderSwitch   *ProviderSwitch `json:"providerSwitch,omitempty"` // last automatic change
 	ProviderSwitches int             `json:"-"`                        // since start; /metrics only
+
+	DNSServer DNSServer `json:"dnsServer"`
+}
+
+// DNSServer is the DNS server YTGate keeps pointed at the active relay, for
+// devices away from home. The API key is never sent back.
+type DNSServer struct {
+	Kind       string    `json:"kind"` // "" (off) | adguard-dns
+	HasKey     bool      `json:"hasKey"`
+	ServerID   string    `json:"serverId"`
+	ServerName string    `json:"serverName"`
+	Relay      string    `json:"relay"` // relay in the rules after the last good sync
+	OK         bool      `json:"ok"`
+	LastSync   time.Time `json:"lastSync"`
+	LastWrite  time.Time `json:"lastWrite"`
+	Err        string    `json:"err"`
+	Errors     int       `json:"-"` // failed syncs since start; /metrics only
+}
+
+// DNSServerOption is one server of the DNS provider account.
+type DNSServerOption struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+	Devices int    `json:"devices"`
 }
 
 // ProviderSwitch is an automatic move between VPN providers.
@@ -143,6 +168,8 @@ type Deps struct {
 	SetPriority   func(order []string) error
 	NordLogin     func(token string) error
 	NordLogout    func() error
+	SetDNSServer  func(kind, apiKey, serverID string) error      // nil = no DNS server sync
+	DNSServers    func(apiKey string) ([]DNSServerOption, error) // "" = the saved key
 
 	Version string // build version for /metrics ("" = dev)
 }
@@ -212,6 +239,33 @@ func Handler(d Deps) http.Handler {
 		}
 		return d.SetPriority(in.Order)
 	}))
+	mux.HandleFunc("POST /api/dns-server", action(func(in struct{ Kind, APIKey, ServerID string }) error {
+		if d.SetDNSServer == nil {
+			return userError{http.StatusNotFound, msgFailed}
+		}
+		return d.SetDNSServer(in.Kind, in.APIKey, in.ServerID)
+	}))
+	mux.HandleFunc("POST /api/dns-server/servers", func(w http.ResponseWriter, r *http.Request) {
+		if d.DNSServers == nil {
+			writeError(w, userError{http.StatusNotFound, msgFailed})
+			return
+		}
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": msgBadRequest})
+			return
+		}
+		var in struct{ APIKey string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msgBadRequest})
+			return
+		}
+		list, err := d.DNSServers(in.APIKey)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	})
 	mux.HandleFunc("POST /api/disconnect", action(func(struct{}) error { return d.Disconnect() }))
 	mux.HandleFunc("POST /api/login", action(func(in struct{ Username, Password string }) error {
 		if in.Username == "" || in.Password == "" {
