@@ -45,6 +45,9 @@ type Proxy struct {
 	mu     sync.Mutex
 	conns  map[net.Conn]struct{}
 	closed uint64 // bumped by CloseAll
+
+	lmu     sync.Mutex           // guards learned
+	learned map[string]time.Time // host:port seen in a redirect → expiry (see httpx.go)
 }
 
 // ServeTLS accepts connections on l and routes them by TLS SNI.
@@ -53,12 +56,6 @@ func (p *Proxy) ServeTLS(l net.Listener) error { return p.serve(l, sni.ReadServe
 // ServeHTTP accepts connections on l and routes them by HTTP Host; other
 // hosts go to p.Web when set.
 func (p *Proxy) ServeHTTP(l net.Listener) error { return p.serve(l, sni.ReadHost, "80", p.Web) }
-
-// ServeHTTPPort is ServeHTTP for another plain-HTTP port: it routes by Host
-// and dials the same port upstream. There is no web UI on it.
-func (p *Proxy) ServeHTTPPort(l net.Listener, port string) error {
-	return p.serve(l, sni.ReadHost, port, nil)
-}
 
 type nameReader func(io.Reader) (string, []byte, error)
 

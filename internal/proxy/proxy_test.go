@@ -415,3 +415,72 @@ func TestServeHTTPPortDialsSamePort(t *testing.T) {
 		t.Fatalf("dialer calls = %v", got)
 	}
 }
+
+func rawHTTP(t *testing.T, addr, req string) string {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprint(c, req)
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	b, _ := io.ReadAll(c)
+	return string(b)
+}
+
+// A redirect to a bare IP is pointed back at the listener, and following it
+// reaches that IP through the egress; unknown /__yt/ targets are refused.
+func TestHTTPPortRewritesRedirectToIP(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			http.Redirect(w, r, "http://203.0.113.7:8080/live/x.ts?tok=1", http.StatusFound)
+			return
+		}
+		fmt.Fprintf(w, "stream host=%s path=%s q=%s", r.Host, r.URL.Path, r.URL.RawQuery)
+	}))
+	defer up.Close()
+	d := &recDialer{to: up.Listener.Addr().String()}
+	p := newProxy(d, "srv1")
+	l := listen(t)
+	go p.ServeHTTPPort(l, "8080")
+
+	resp := rawHTTP(t, l.Addr().String(), "GET /start HTTP/1.1\r\nHost: youtube.com:8080\r\nConnection: close\r\n\r\n")
+	want := "Location: http://youtube.com:8080/__yt/203.0.113.7:8080/live/x.ts?tok=1"
+	if !strings.Contains(resp, want) {
+		t.Fatalf("redirect not rewritten, got %q", resp)
+	}
+
+	resp = rawHTTP(t, l.Addr().String(), "GET /__yt/203.0.113.7:8080/live/x.ts?tok=1 HTTP/1.1\r\nHost: youtube.com:8080\r\nConnection: close\r\n\r\n")
+	if !strings.Contains(resp, "stream host=203.0.113.7:8080 path=/live/x.ts q=tok=1") {
+		t.Fatalf("followed response = %q", resp)
+	}
+	if got := d.calls(); len(got) != 2 || got[1] != "203.0.113.7:8080" {
+		t.Fatalf("dialer calls = %v", got)
+	}
+
+	resp = rawHTTP(t, l.Addr().String(), "GET /__yt/198.51.100.9:8080/x HTTP/1.1\r\nHost: youtube.com:8080\r\nConnection: close\r\n\r\n")
+	if !strings.HasPrefix(resp, "HTTP/1.1 403") {
+		t.Fatalf("unlearned target not refused: %q", resp)
+	}
+	resp = rawHTTP(t, l.Addr().String(), "GET /x HTTP/1.1\r\nHost: other.example:8080\r\nConnection: close\r\n\r\n")
+	if !strings.HasPrefix(resp, "HTTP/1.1 403") {
+		t.Fatalf("disallowed host not refused: %q", resp)
+	}
+}
+
+// Redirects to private addresses are left as they are (never proxied).
+func TestHTTPPortKeepsPrivateRedirect(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://192.168.1.5:8080/x", http.StatusFound)
+	}))
+	defer up.Close()
+	d := &recDialer{to: up.Listener.Addr().String()}
+	p := newProxy(d, "srv1")
+	l := listen(t)
+	go p.ServeHTTPPort(l, "8080")
+	resp := rawHTTP(t, l.Addr().String(), "GET / HTTP/1.1\r\nHost: youtube.com:8080\r\nConnection: close\r\n\r\n")
+	if !strings.Contains(resp, "Location: http://192.168.1.5:8080/x") {
+		t.Fatalf("private redirect changed: %q", resp)
+	}
+}
