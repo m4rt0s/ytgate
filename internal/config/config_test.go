@@ -69,3 +69,18 @@ func TestParseTunnelDNS(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadExtraHTTPPorts(t *testing.T) {
+	if got := Load(empty).ExtraHTTPPorts; len(got) != 0 {
+		t.Fatalf("default: %v", got)
+	}
+	c := Load(func(k string) string {
+		if k == "EXTRA_HTTP_PORTS" {
+			return " 8080, ,8000 "
+		}
+		return ""
+	})
+	if want := []string{"8080", "8000"}; !reflect.DeepEqual(c.ExtraHTTPPorts, want) {
+		t.Fatalf("ports: %v", c.ExtraHTTPPorts)
+	}
+}

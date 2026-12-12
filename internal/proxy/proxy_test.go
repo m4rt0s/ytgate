@@ -390,3 +390,28 @@ func TestProxyUsesFallbackWhenDialFails(t *testing.T) {
 		t.Fatalf("bytes must be counted on the fallback path: %+v", snap.Total)
 	}
 }
+
+// An extra HTTP port proxies by Host and dials the same port upstream.
+func TestServeHTTPPortDialsSamePort(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "eight") }))
+	defer up.Close()
+	d := &recDialer{to: up.Listener.Addr().String()}
+	p := newProxy(d, "srv1")
+	l := listen(t)
+	go p.ServeHTTPPort(l, "8080")
+
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprint(c, "GET / HTTP/1.1\r\nHost: youtube.com:8080\r\nConnection: close\r\n\r\n")
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	b, _ := io.ReadAll(c)
+	if !strings.Contains(string(b), "eight") {
+		t.Fatalf("response = %q", b)
+	}
+	if got := d.calls(); len(got) != 1 || got[0] != "youtube.com:8080" {
+		t.Fatalf("dialer calls = %v", got)
+	}
+}

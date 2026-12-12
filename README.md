@@ -114,6 +114,7 @@ All settings are optional environment variables. See
 | `DIRECT_DNS` | `1.1.1.1:53` | Resolver for the direct path; never the DNS that rewrites YouTube |
 | `TUNNEL_DNS` | `1.1.1.1:53` | Resolver inside the VPN tunnel |
 | `ALLOWED_DOMAINS` | the seven above | Names proxied |
+| `EXTRA_HTTP_PORTS` | none | Comma-separated extra plain-HTTP ports (e.g. `8080`) proxied by `Host` and forwarded to the same port; they never serve the web UI |
 | `DATA_DIR` | `/data` | Token, keys and settings |
 
 ## Development

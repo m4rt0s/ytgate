@@ -174,6 +174,13 @@ func run() error {
 	go serve("proxy tls", func() error { return px.ServeTLS(tlsL) })
 	go serve("proxy http", func() error { return px.ServeHTTP(httpL) })
 	go serve("web", func() error { return srv.Serve(handoff) })
+	for _, port := range cfg.ExtraHTTPPorts {
+		l, err := net.Listen("tcp", ":"+port)
+		if err != nil {
+			return err
+		}
+		go serve("proxy http "+port, func() error { return px.ServeHTTPPort(l, port) })
+	}
 	if webL != nil {
 		go serve("web "+cfg.Web, func() error { return srv.Serve(webL) })
 	}

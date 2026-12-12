@@ -54,6 +54,12 @@ func (p *Proxy) ServeTLS(l net.Listener) error { return p.serve(l, sni.ReadServe
 // hosts go to p.Web when set.
 func (p *Proxy) ServeHTTP(l net.Listener) error { return p.serve(l, sni.ReadHost, "80", p.Web) }
 
+// ServeHTTPPort is ServeHTTP for another plain-HTTP port: it routes by Host
+// and dials the same port upstream. There is no web UI on it.
+func (p *Proxy) ServeHTTPPort(l net.Listener, port string) error {
+	return p.serve(l, sni.ReadHost, port, nil)
+}
+
 type nameReader func(io.Reader) (string, []byte, error)
 
 func (p *Proxy) serve(l net.Listener, read nameReader, port string, web func(net.Conn)) error {

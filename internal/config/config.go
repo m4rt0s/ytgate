@@ -15,7 +15,11 @@ import (
 // netstack resolver only queries port 53, so any other port is rejected. Parse
 // it with ParseTunnelDNS.
 type Config struct {
-	ProxyTLS, ProxyHTTP, Web      string
+	ProxyTLS, ProxyHTTP, Web string
+	// ExtraHTTPPorts (EXTRA_HTTP_PORTS) are more plain-HTTP ports proxied by
+	// Host, like :80 but forwarding to the same port (e.g. 8080). They never
+	// serve the web UI.
+	ExtraHTTPPorts                []string
 	AllowedDomains                []string
 	DirectDNS, TunnelDNS, DataDir string
 	// RelayDoH (RELAY_DOH) is a DoH URL (RFC 8484) of a Smart DNS profile
@@ -47,6 +51,11 @@ func Load(getenv func(string) string) Config {
 	for _, d := range strings.Split(getenv("ALLOWED_DOMAINS"), ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			c.AllowedDomains = append(c.AllowedDomains, d)
+		}
+	}
+	for _, p := range strings.Split(getenv("EXTRA_HTTP_PORTS"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			c.ExtraHTTPPorts = append(c.ExtraHTTPPorts, p)
 		}
 	}
 	for _, d := range strings.Split(getenv("RELAY_COUNTRIES"), ",") {
